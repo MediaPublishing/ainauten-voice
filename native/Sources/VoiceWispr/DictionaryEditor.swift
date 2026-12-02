@@ -59,17 +59,26 @@ struct DictionaryEditor: View {
             }
             Divider()
             if matches.isEmpty { Text(d("dictionary.empty")).foregroundStyle(.secondary).padding(.vertical, 12) }
-            LazyVStack(alignment: .leading, spacing: 0) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 24)], alignment: .leading, spacing: 0) {
                 ForEach(matches.prefix(limit)) { entry in
-                    HStack(spacing: 12) {
-                        Button { edit(entry) } label: {
-                            VStack(alignment: .leading, spacing: 4) { Text(entry.phrase); if let replacement = entry.replacement { Text("→ \(replacement)").font(.system(size: 12)).foregroundStyle(.secondary) } }
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10).contentShape(Rectangle())
-                        }.buttonStyle(.plain).pointerAwareFocus().help(d("dictionary.edit"))
-                        if entry.manuallyModified { Image(systemName: "pencil").font(.system(size: 10)).foregroundStyle(.tertiary).help(d("dictionary.manualHint")) }
-                        Button { remove(entry) } label: { Image(systemName: "minus.circle").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.plain).pointerAwareFocus().foregroundStyle(.secondary).help(d("dictionary.remove")).accessibilityLabel(d("dictionary.removeNamed", entry.phrase))
+                    VStack(spacing: 0) {
+                        HStack(spacing: 8) {
+                            Button { edit(entry) } label: {
+                                HStack(spacing: 4) {
+                                    Text(entry.phrase)
+                                    if let replacement = entry.replacement, !replacement.isEmpty {
+                                        Text("→ \(replacement)").foregroundStyle(.secondary)
+                                    }
+                                }
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain).pointerAwareFocus()
+                                .help(entry.manuallyModified ? d("dictionary.edit") + "\n" + d("dictionary.manualHint") : d("dictionary.edit"))
+                            Button { remove(entry) } label: { Image(systemName: "minus.circle").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.plain).pointerAwareFocus().foregroundStyle(.secondary).help(d("dictionary.remove")).accessibilityLabel(d("dictionary.removeNamed", entry.phrase))
+                        }
+                        Divider()
                     }
-                    Divider()
                 }
             }
             if limit < matches.count { Button(d("dictionary.more")) { limit += 100 } }
