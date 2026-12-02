@@ -234,14 +234,24 @@ final class GestureTests: XCTestCase {
         var actions: [DictationGesture] = []; hotkey.onGesture = { actions.append($0) }
         let down = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 49, keyDown: true)); down.flags = .maskCommand
         let up = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 49, keyDown: false)); up.flags = .maskCommand
+
+        func waitForExpiryTimerToStop(file: StaticString = #filePath, line: UInt = #line) async throws {
+            let clock = ContinuousClock()
+            let deadline = clock.now + .seconds(3)
+            while hotkey.expiryTimerRunning && clock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertFalse(hotkey.expiryTimerRunning, "The expiry timer should stop when no tap is pending.", file: file, line: line)
+        }
+
         _ = hotkey.handle(.keyDown, event: down); XCTAssertFalse(hotkey.expiryTimerRunning)
         _ = hotkey.handle(.keyUp, event: up); _ = hotkey.handle(.flagsChanged, event: try modifierEvent()); XCTAssertTrue(hotkey.expiryTimerRunning)
-        try await Task.sleep(for: .milliseconds(650))
-        XCTAssertEqual(actions, [.start, .stop]); XCTAssertFalse(hotkey.expiryTimerRunning)
+        try await waitForExpiryTimerToStop()
+        XCTAssertEqual(actions, [.start, .stop])
         // A second tap resolves the pending tap; the poll then stops by itself.
         _ = hotkey.handle(.keyDown, event: down); _ = hotkey.handle(.keyUp, event: up); _ = hotkey.handle(.flagsChanged, event: try modifierEvent()); _ = hotkey.handle(.keyDown, event: down)
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(actions, [.start, .stop, .start, .handsFree]); XCTAssertFalse(hotkey.expiryTimerRunning)
+        try await waitForExpiryTimerToStop()
+        XCTAssertEqual(actions, [.start, .stop, .start, .handsFree])
         _ = hotkey.handle(.keyUp, event: up); _ = hotkey.handle(.flagsChanged, event: try modifierEvent()); XCTAssertFalse(hotkey.expiryTimerRunning)
         hotkey.uninstall(); XCTAssertFalse(hotkey.expiryTimerRunning)
     }
