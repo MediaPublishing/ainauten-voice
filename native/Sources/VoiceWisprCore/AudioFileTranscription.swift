@@ -1,8 +1,11 @@
 import AVFoundation
 import Foundation
+import UniformTypeIdentifiers
 
 /// Offline import. PCM stays in memory and is bounded by the recognizer's session limit.
 public enum AudioFileTranscription {
+    // Audio containers and video containers whose audio track AVAudioFile can decode.
+    public static let supportedContentTypes: [UTType] = [.audio, .mpeg4Movie, .quickTimeMovie]
     public static let maximumDuration = 20 * 60
     private static let sampleRate = 16_000
     private static let maximumSamples = maximumDuration * sampleRate

@@ -52,7 +52,7 @@ struct AudioFileView: View {
 
     private func chooseFile() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio]
+        panel.allowedContentTypes = AudioFileTranscription.supportedContentTypes
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         actionMessage = nil
