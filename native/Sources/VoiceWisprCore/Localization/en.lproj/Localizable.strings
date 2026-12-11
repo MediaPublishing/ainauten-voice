@@ -147,11 +147,11 @@
 "privacy.clipboardDetail" = "On for new installations. Compatible insertion briefly places your text on the system clipboard, where other local apps can read it. You can turn this off; insertion then works only in directly supported text fields. Saved settings are preserved.";
 "privacy.clipboardHelp" = "Previous clipboard content is saved and restored. Anything you copy takes priority. Uncertain results are never inserted again automatically.";
 "privacy.cloud" = "Cloud optimization is optional and only sends text to your chosen endpoint. Credentials are stored in macOS Keychain.";
-"privacy.exportHistory" = "Export history…";
-"privacy.history" = "Save dictations in local history";
-"privacy.historyHelp" = "Original and processed text stay on this Mac, including after a restart. Turning this off only affects new dictations; existing text remains available. Statistics include complete dictations outside Trash.";
+"privacy.exportHistory" = "Export dictation history…";
+"privacy.history" = "Save dictations and file transcripts locally";
+"privacy.historyHelp" = "Original and processed text stay on this Mac, including after a restart. Turning this off affects new dictations and file transcripts. Existing text remains available. Statistics include complete dictations outside Trash.";
 "privacy.licenses" = "Open source: FluidAudio (Apache 2.0), FreeFlow and llama.cpp (MIT). Model licenses: Parakeet CC BY 4.0, Qwen Apache 2.0.";
-"privacy.resetHistory" = "Reset history…";
+"privacy.resetHistory" = "Reset dictation history…";
 "privacy.showData" = "Show local data in Finder";
 "privacy.title" = "Your voice stays local";
 "readiness.pendingAX" = "%@: pending";
