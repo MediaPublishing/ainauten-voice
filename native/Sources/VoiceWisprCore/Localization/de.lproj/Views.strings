@@ -213,3 +213,5 @@
 "audioFile.quitTitle" = "Die Transkription läuft noch";
 "audioFile.quitHelp" = "Beim Beenden wird die Verarbeitung der aktuellen Datei und aller wartenden Dateien abgebrochen.";
 "audioFile.dictationPaused" = "Dateien werden transkribiert. Du kannst wieder diktieren, sobald die Warteschlange leer ist.";
+"audioFile.openOriginal" = "Originaldatei öffnen";
+"audioFile.openFailed" = "Die Originaldatei konnte nicht geöffnet werden.";
