@@ -50,10 +50,12 @@ public actor SettingsStore {
             var document = ExportDocument()
             let directory = url.deletingLastPathComponent()
             // A quarantined profile is a failed upgrade/read, not a fresh
-            // installation. Preserve disabled clipboard access across restarts.
+            // installation. Do not enable clipboard access or history when
+            // their previous privacy choices could not be read.
             if FileManager.default.fileExists(atPath: directory.path),
                try FileManager.default.contentsOfDirectory(atPath: directory.path).contains(where: { $0.hasPrefix("settings-quarantine-") && $0.hasSuffix(".json") }) {
                 document.settings.clipboardCompatibility = false
+                document.settings.historyEnabled = false
             }
             return StoredSettings(document, provenance: nil)
         }

@@ -275,62 +275,103 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
     var swissEnabled: Bool { document.settings.usesSwissGerman }
     var canChangeSpeechProfile: Bool { !audioFileBusy && !loading && !preparing && !downloading && sessionID == nil && !hasQueuedWork && !lipPreparing && !lipSession && !quitting }
     @Published private(set) var audioFileBusy = false
-    @Published private(set) var audioFileName: String?
-    @Published private(set) var audioFileText = ""
+    @Published private(set) var audioFileJobs: [AudioFileJob] = []
+    @Published private(set) var audioFileResults: [AudioFileHistoryEntry] = []
     @Published private(set) var audioFileMessage: LocalizedMessage?
+    private let audioFileHistoryStore = AudioFileHistoryStore(file: ModelPaths.support.appendingPathComponent("audio-file-history.json"))
     private var audioFileTask: Task<Void, Never>?
 
-    func transcribeAudioFile(_ url: URL) {
-        guard !audioFileBusy else { return }
+    @discardableResult
+    func enqueueAudioFiles(_ urls: [URL]) -> Bool {
         guard sessionID == nil, !hasQueuedWork else {
             audioFileMessage = .key("audioFile.waitForDictation", [])
-            return
+            return false
         }
-        guard canChangeSpeechProfile, (swissEnabled ? swissReady : baseModelsReady) else {
+        guard audioFileBusy || (canChangeSpeechProfile && (swissEnabled ? swissReady : baseModelsReady)) else {
             audioFileMessage = .key("audioFile.modelsRequired", [])
+            return false
+        }
+        let waiting = audioFileJobs.filter { $0.state.isPending }.map(\.url)
+        let added = AudioFileSelection.queueAdditions(urls, pending: waiting).map { AudioFileJob(url: $0) }
+        audioFileMessage = added.count == urls.count ? nil : .key("audioFile.skipped", [])
+        audioFileJobs.append(contentsOf: added)
+        if !audioFileBusy { startAudioFileQueue() }
+        return !added.isEmpty
+    }
+
+    func cancelAudioFile(_ id: UUID) {
+        guard let job = audioFileJobs.first(where: { $0.id == id }) else { return }
+        switch job.state {
+        case .queued, .failed:
+            audioFileJobs.removeAll { $0.id == id }
+        case .reading, .recognizing:
+            setAudioFileState(id, .cancelling)
+            audioFileTask?.cancel()
+        case .cancelling, .saving:
+            break
+        }
+    }
+
+    func removeAudioFileResult(_ id: UUID) {
+        Task {
+            do {
+                if !isUIPreview { try await audioFileHistoryStore.remove(id) }
+                audioFileResults.removeAll { $0.id == id }
+            } catch {
+                audioFileMessage = .key("audioFile.historyRemoveFailed", [])
+            }
+        }
+    }
+
+    private func startAudioFileQueue() {
+        guard !quitting, let job = audioFileJobs.first(where: { $0.state == .queued }) else {
+            audioFileBusy = false
+            audioFileTask = nil
+            updateHotkey()
             return
         }
         let route = DictationProcessingRoute(settings: document.settings, style: .original)
         let recognizer: any SpeechTranscribing & SpeechSessionReconciling = route.usesSwissGerman ? swissSpeech : speech
-        audioFileName = url.lastPathComponent
-        audioFileText = ""
-        audioFileMessage = .key("audioFile.reading", [])
+        let historyAtStart = historyEnabled
         audioFileBusy = true
+        setAudioFileState(job.id, .reading)
         updateHotkey()
         audioFileTask = Task { [weak self] in
-            defer {
-                self?.audioFileBusy = false
-                self?.audioFileTask = nil
-                self?.updateHotkey()
-            }
+            guard let self else { return }
+            defer { startAudioFileQueue() }
             do {
-                let result = try await AudioFileTranscription.transcribe(url, using: recognizer, languages: route.languages) { [weak self] in
-                    await self?.audioFileDidDecode()
+                let bookmark = try? job.url.bookmarkData(options: .minimalBookmark)
+                let result = try await AudioFileTranscription.transcribe(job.url, using: recognizer, languages: route.languages) { [weak self] in
+                    if !Task.isCancelled { await self?.setAudioFileState(job.id, .recognizing) }
                 }
                 try Task.checkCancellation()
-                self?.audioFileText = result
-                self?.audioFileMessage = nil
+                let entry = AudioFileHistoryEntry(id: job.id, name: job.url.lastPathComponent, text: result, originalBookmark: bookmark)
+                if historyAtStart, historyEnabled, !isUIPreview {
+                    setAudioFileState(job.id, .saving)
+                    do { try await audioFileHistoryStore.insert(entry) }
+                    catch { audioFileMessage = .key("audioFile.historySaveFailed", []) }
+                }
+                audioFileResults.insert(entry, at: 0)
+                audioFileJobs.removeAll { $0.id == job.id }
             } catch is CancellationError {
-                self?.audioFileMessage = .key("audioFile.cancelled", [])
-            } catch AudioFileTranscription.Failure.unreadable {
-                self?.audioFileMessage = .key("audioFile.unreadable", [])
-            } catch AudioFileTranscription.Failure.tooLong {
-                self?.audioFileMessage = .key("audioFile.tooLong", [])
-            } catch AudioFileTranscription.Failure.noSpeech {
-                self?.audioFileMessage = .key("audioFile.noSpeech", [])
+                audioFileJobs.removeAll { $0.id == job.id }
             } catch {
-                self?.audioFileMessage = .key("audioFile.failed", [])
+                let key: String
+                switch error {
+                case AudioFileTranscription.Failure.unreadable: key = "audioFile.unreadable"
+                case AudioFileTranscription.Failure.tooLong: key = "audioFile.tooLong"
+                case AudioFileTranscription.Failure.noSpeech: key = "audioFile.noSpeech"
+                default: key = "audioFile.failed"
+                }
+                setAudioFileState(job.id, .failed(key))
             }
         }
     }
 
-    func cancelAudioFile() {
-        audioFileTask?.cancel()
-        audioFileMessage = .key("audioFile.cancelling", [])
-    }
-
-    private func audioFileDidDecode() {
-        if !Task.isCancelled { audioFileMessage = .key("audioFile.recognizing", []) }
+    private func setAudioFileState(_ id: UUID, _ next: AudioFileJob.State) {
+        guard let index = audioFileJobs.firstIndex(where: { $0.id == id }) else { return }
+        if audioFileJobs[index].state == .cancelling && next == .recognizing { return }
+        audioFileJobs[index].state = next
     }
     private let swissDownloader = ModelDownloader()
     private let swissSpeech = SwissGermanSpeechRuntime()
@@ -670,9 +711,12 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
                 // Loading an existing profile failed: never apply the new
                 // installation default to an unknown previous privacy choice.
                 document.settings.clipboardCompatibility = false
+                document.settings.historyEnabled = false
                 errorMessage = "Einstellungen konnten nicht geladen werden: \(error.localizedDescription)"
                 reports.record(component: .settings, code: .settingsLoadFailed)
             }
+            do { audioFileResults = try await audioFileHistoryStore.entries() }
+            catch { audioFileMessage = .key("audioFile.historyLoadFailed", []) }
             updateActivationPolicy()
             loading = false; preparing = true
             preparationStatusMessage = .key("status.modelsChecking", [])
@@ -771,12 +815,13 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         let paused = document.settings.paused
         pauseMenuItem?.state = paused ? .off : .on
         wisprMenuItem?.isHidden = !wisprInstalled
-        let symbol = state == .loading ? "hourglass" : paused ? "mic.slash" : "waveform"
-        statusItem?.button?.toolTip = status
-        statusItem?.button?.setAccessibilityLabel(status)
+        let symbol = state == .loading || audioFileBusy ? "hourglass" : paused ? "mic.slash" : "waveform"
+        let menuStatus = audioFileBusy ? L10n.text("audioFile.dictationPaused") : status
+        statusItem?.button?.toolTip = menuStatus
+        statusItem?.button?.setAccessibilityLabel(menuStatus)
         if statusSymbol != symbol {
             statusSymbol = symbol
-            statusItem?.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: status)
+            statusItem?.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: menuStatus)
         }
     }
     @objc private func selectInterfaceLanguage(_ sender: NSMenuItem) {
@@ -817,10 +862,10 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if shutdownComplete { return .terminateNow }
         // Sparkle's deferral delegate is not called for every installation path.
-        if hasQueuedWork && !updates.installingUpdate && !quitting {
+        if (hasQueuedWork || audioFileBusy) && !updates.installingUpdate && !quitting {
             let alert = NSAlert()
-            alert.messageText = L10n.text("dictation.queue.quitTitle")
-            alert.informativeText = L10n.text("dictation.queue.quitHelp")
+            alert.messageText = L10n.text(audioFileBusy ? "audioFile.quitTitle" : "dictation.queue.quitTitle")
+            alert.informativeText = L10n.text(audioFileBusy ? "audioFile.quitHelp" : "dictation.queue.quitHelp")
             alert.addButton(withTitle: L10n.text("dictation.queue.keepWorking"))
             alert.addButton(withTitle: L10n.text("dictation.queue.discardQuit"))
             if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
@@ -830,8 +875,8 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         if !quitting {
             audioFileTask?.cancel()
             quitting = true; cancel(); downloadTask?.cancel(); swissDownloadTask?.cancel(); speechPreparationID = UUID(); swissDownloadID = UUID(); refreshClock?.invalidate(); lipPreparation?.cancel()
-            let pendingSave = saveTask, pendingHistory = historyWriteTask
-            Task { await lipRuntime.cancel(); await lipInstaller.cancel(); await pendingSave?.value; await pendingHistory?.value; await formatter.shutdown(); await mediaPlayback.finishPendingCommands(); shutdownComplete = true; sender.reply(toApplicationShouldTerminate: true) }
+            let pendingSave = saveTask, pendingHistory = historyWriteTask, pendingAudio = audioFileTask
+            Task { await pendingAudio?.value; await lipRuntime.cancel(); await lipInstaller.cancel(); await pendingSave?.value; await pendingHistory?.value; await formatter.shutdown(); await mediaPlayback.finishPendingCommands(); shutdownComplete = true; sender.reply(toApplicationShouldTerminate: true) }
         }
         return .terminateLater
     }
@@ -877,7 +922,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         // a new dictation. start() closes it while retaining the hold gesture.
         hotkey.enabled = allowed && acceptsDictationGesture
         if allowed { _ = hotkey.install() }
-        guard state != .recording && state != .processing && state != .success && state != .error else { return }
+        guard !audioFileBusy, state != .recording && state != .processing && state != .success && state != .error else { return }
         let nextState: PillState = allowed ? .ready : preparing || loading ? .loading : conflict ? .conflict : document.settings.paused ? .paused : .needsSetup
         let nextStatus = allowed ? (swissEnabled ? L10n.text("swiss.ready") : "Bereit zum Diktieren") : preparing || loading ? preparationStatusMessage.text : conflict ? "Wispr Flow läuft. Bitte den Wechsel abschließen." : document.settings.paused ? "Tastenkürzel ausgeschaltet" : swissEnabled && !swissReady ? swissStatus : !modelsReady ? "Modelle einrichten" : !microphoneGranted ? "Mikrofon freigeben" : "Bedienungshilfen freigeben"
         if state != nextState { state = nextState }
@@ -1352,6 +1397,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
     }
     var pillActionLabel: String {
+        if audioFileBusy { return L10n.text("audioFile.dictationPaused") }
         #if DEBUG
         if previewMode, CommandLine.arguments.contains("--test-delivery") { return L10n.text("pill.action.testDelivery") }
         #endif
@@ -1359,6 +1405,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         return state == .ready ? L10n.text("pill.action.start", document.settings.shortcut.spokenLabel) : state == .error ? L10n.text("pill.action.check") : state == .paused ? L10n.text("pill.action.enable") : L10n.text("pill.action.open", status)
     }
     func openFromPill() {
+        if audioFileBusy { navigate(to: .audioFile); return }
         #if DEBUG
         if previewMode, CommandLine.arguments.contains("--test-delivery") { pasteLastResult(); return }
         #endif

@@ -147,11 +147,11 @@
 "privacy.clipboardDetail" = "Bei neuen Installationen eingeschaltet. Beim kompatiblen Einfügen liegt dein Text kurz in der systemweiten Zwischenablage und kann von anderen lokalen Apps gelesen werden. Du kannst diese Option ausschalten; dann wird nur in direkt unterstützte Textfelder eingefügt. Gespeicherte Einstellungen bleiben erhalten.";
 "privacy.clipboardHelp" = "Der vorherige Inhalt wird gesichert und wiederhergestellt. Eine neue Kopieraktion von dir hat Vorrang. Unklare Ergebnisse werden nicht automatisch erneut eingefügt.";
 "privacy.cloud" = "Cloud-Optimierung ist optional und sendet nur Text an deine gewählte Schnittstelle. Zugangsdaten liegen im macOS-Schlüsselbund.";
-"privacy.exportHistory" = "Verlauf exportieren …";
-"privacy.history" = "Diktate lokal im Verlauf speichern";
-"privacy.historyHelp" = "Originaltext und aufbereiteter Text bleiben auf diesem Mac, auch nach einem Neustart. Abschalten gilt für neue Diktate; bestehende Texte bleiben verfügbar. Die Statistik berücksichtigt vollständige Diktate außerhalb des Papierkorbs.";
+"privacy.exportHistory" = "Diktatverlauf exportieren …";
+"privacy.history" = "Diktate und Dateitranskripte lokal speichern";
+"privacy.historyHelp" = "Originaltext und aufbereiteter Text bleiben auf diesem Mac, auch nach einem Neustart. Abschalten gilt für neue Diktate und Dateitranskripte. Bestehende Texte bleiben verfügbar. Die Statistik berücksichtigt vollständige Diktate außerhalb des Papierkorbs.";
 "privacy.licenses" = "Open Source: FluidAudio (Apache 2.0), FreeFlow und llama.cpp (MIT). Modelllizenzen: Parakeet CC BY 4.0, Qwen Apache 2.0.";
-"privacy.resetHistory" = "Verlauf zurücksetzen …";
+"privacy.resetHistory" = "Diktatverlauf zurücksetzen …";
 "privacy.showData" = "Lokale Daten im Finder zeigen";
 "privacy.title" = "Deine Stimme bleibt lokal";
 "readiness.pendingAX" = "%@: offen";
