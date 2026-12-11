@@ -1,8 +1,18 @@
 import AVFoundation
 @testable import VoiceWisprCore
+import UniformTypeIdentifiers
 import XCTest
 
 final class AudioFileTranscriptionTests: XCTestCase {
+    func testFilePickerAcceptsAudioAndSupportedVideoContainers() throws {
+        let allowed = AudioFileTranscription.supportedContentTypes
+        for suffix in ["mp3", "wav", "m4a", "flac", "aiff", "caf", "mp4", "mov"] {
+            let type = try XCTUnwrap(UTType(filenameExtension: suffix), suffix)
+            XCTAssertTrue(allowed.contains { type.conforms(to: $0) }, suffix)
+        }
+        XCTAssertFalse(allowed.contains { UTType.pdf.conforms(to: $0) })
+    }
+
     func testStereoWAVIsResampledAndBothChannelsContribute() throws {
         try withStereoWAV(left: 0, right: 0.4) { url in
             let samples = try AudioFileTranscription.decode(url)

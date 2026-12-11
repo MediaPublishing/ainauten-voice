@@ -177,16 +177,16 @@
 "dictionary.message.newer" = "Neuere Nachricht";
 
 "navigation.audioFile" = "Audiodatei";
-"audioFile.description" = "Transkribiere eine Audiodatei wie MP3, M4A oder WAV mit bis zu 20 Minuten Länge. Die Verarbeitung läuft auf diesem Mac. Währenddessen pausiert das Diktieren.";
+"audioFile.description" = "Transkribiere Audio- und Videodateien bis zu 20 Minuten, etwa MP3, WAV, M4A, FLAC, AIFF, CAF, MP4 oder MOV. Bei Videos wird die Audiospur verwendet. Die Verarbeitung läuft auf diesem Mac. Währenddessen pausiert das Diktieren.";
 "audioFile.swiss" = "Aktives Sprachprofil: Schweizerdeutsch → Schriftdeutsch";
-"audioFile.choose" = "Audiodatei auswählen …";
+"audioFile.choose" = "Audio- oder Videodatei auswählen …";
 "audioFile.transcript" = "Transkript";
 "audioFile.export" = "Als TXT sichern …";
 "audioFile.reading" = "Audiodatei wird gelesen …";
 "audioFile.recognizing" = "Audio wird transkribiert …";
 "audioFile.cancelling" = "Transkription wird abgebrochen …";
 "audioFile.cancelled" = "Transkription abgebrochen.";
-"audioFile.unreadable" = "Die Audiodatei kann nicht gelesen werden. Versuche es mit MP3, M4A oder WAV.";
+"audioFile.unreadable" = "Die Datei enthält keine lesbare Audiospur. Probiere eine Datei mit unterstütztem Audioformat.";
 "audioFile.tooLong" = "Diese Audiodatei ist länger als 20 Minuten.";
 "audioFile.noSpeech" = "In der Audiodatei wurde keine Sprache erkannt.";
 "audioFile.waitForDictation" = "Warte, bis deine laufenden Diktate verarbeitet sind, und wähle die Datei erneut aus.";
