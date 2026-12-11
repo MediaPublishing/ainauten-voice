@@ -91,44 +91,69 @@ struct AudioFileView: View {
     }
 
     private var history: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let currentID = selected?.id
+        return LazyVStack(alignment: .leading, spacing: 6) {
             Text(L10n.text("audioFile.history")).font(.headline).accessibilityAddTraits(.isHeader)
             if !model.historyEnabled {
                 Text(L10n.text("audioFile.historyPaused")).foregroundStyle(.secondary)
             }
             ForEach(model.audioFileResults) { entry in
-                Button {
-                    selectedID = entry.id
-                    actionMessage = nil
-                } label: {
-                    HStack {
-                        Text(entry.name).lineLimit(1)
-                        Spacer()
-                        Text(entry.createdAt, format: .dateTime.day().month().year().hour().minute())
-                            .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Button {
+                        selectedID = entry.id
+                        actionMessage = nil
+                    } label: {
+                        HStack {
+                            Text(entry.name).lineLimit(1)
+                            Spacer()
+                            Text(entry.createdAt, format: .dateTime.day().month().year().hour().minute())
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .padding(9)
-                    .background(entry.id == selected?.id ? Color.accentColor.opacity(0.13) : .clear,
-                                in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .pointerAwareFocus()
+                    .accessibilityAddTraits(entry.id == currentID ? [.isSelected] : [])
+                    if entry.availableOriginal != nil {
+                        originalButton(entry, action: .open)
+                        originalButton(entry, action: .finder)
+                    }
                 }
-                .buttonStyle(.plain)
-                .pointerAwareFocus()
-                .accessibilityAddTraits(entry.id == selected?.id ? [.isSelected] : [])
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(entry.id == currentID ? Color.accentColor.opacity(0.13) : .clear,
+                            in: RoundedRectangle(cornerRadius: 6))
             }
         }
+    }
+
+    private enum OriginalAction {
+        case open, finder
+
+        var label: String { self == .open ? "audioFile.openOriginal" : "audioFile.finder" }
+        var icon: String { self == .open ? "arrow.up.right.square" : "folder" }
+    }
+
+    private func originalButton(_ entry: AudioFileHistoryEntry, action: OriginalAction) -> some View {
+        Button { actOnOriginal(entry, action: action) } label: {
+            Image(systemName: action.icon).frame(width: 18, height: 16)
+        }
+        .help(L10n.text(action.label))
+        .accessibilityLabel(L10n.text(action.label) + " · " + entry.name)
     }
 
     private func transcript(_ entry: AudioFileHistoryEntry) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(entry.name).font(.headline).textSelection(.enabled)
                 if entry.availableOriginal != nil {
-                    Button { revealOriginal(entry) } label: {
-                        Image(systemName: "folder")
-                    }
-                    .help(L10n.text("audioFile.finder"))
-                    .accessibilityLabel(L10n.text("audioFile.finder"))
+                    Button(entry.name) { actOnOriginal(entry, action: .open) }
+                        .buttonStyle(.link)
+                        .font(.headline)
+                        .help(L10n.text("audioFile.openOriginal"))
+                    originalButton(entry, action: .finder)
+                } else {
+                    Text(entry.name).font(.headline).textSelection(.enabled)
                 }
             }
             HStack {
@@ -167,12 +192,19 @@ struct AudioFileView: View {
         return true
     }
 
-    private func revealOriginal(_ entry: AudioFileHistoryEntry) {
+    private func actOnOriginal(_ entry: AudioFileHistoryEntry, action: OriginalAction) {
         guard let url = entry.availableOriginal else {
             actionMessage = .key("audioFile.originalMissing", [])
             return
         }
-        NSWorkspace.shared.activateFileViewerSelecting([url])
+        switch action {
+        case .finder:
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        case .open:
+            if !NSWorkspace.shared.open(url) {
+                actionMessage = .key("audioFile.openFailed", [])
+            }
+        }
     }
 
     private func copyTranscript(_ entry: AudioFileHistoryEntry) {

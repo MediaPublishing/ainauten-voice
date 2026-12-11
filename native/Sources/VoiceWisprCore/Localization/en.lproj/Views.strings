@@ -213,3 +213,5 @@
 "audioFile.quitTitle" = "Transcription is still running";
 "audioFile.quitHelp" = "Quitting cancels the active file and any files still waiting in the queue.";
 "audioFile.dictationPaused" = "Transcribing files. Dictation resumes when the queue is empty.";
+"audioFile.openOriginal" = "Open original file";
+"audioFile.openFailed" = "The original file could not be opened.";
