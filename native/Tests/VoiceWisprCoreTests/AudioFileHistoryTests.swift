@@ -18,7 +18,7 @@ final class AudioFileHistoryTests: XCTestCase {
         let restarted = AudioFileHistoryStore(file: file)
         let loaded = try await restarted.entries()
         XCTAssertEqual(loaded, [newer, entry])
-        XCTAssertEqual(loaded.last?.availableOriginal?.standardizedFileURL, original.standardizedFileURL)
+        XCTAssertEqual(loaded.last?.availableOriginal?.resolvingSymlinksInPath(), original.resolvingSymlinksInPath())
         let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
         XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o600)
         try await restarted.remove(entry.id)

@@ -75,6 +75,7 @@ final class SecuritySettingsTests: XCTestCase {
         do { _ = try await store.load(); XCTFail("Malformed settings accepted") } catch {}
         let fallback = try await store.load()
         XCTAssertFalse(fallback.settings.usesClipboardForInsertion)
+        XCTAssertEqual(fallback.settings.historyEnabled, false)
         let relaunched = SettingsStore(url: url)
         let restored = try await relaunched.load()
         XCTAssertFalse(restored.settings.usesClipboardForInsertion)

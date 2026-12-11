@@ -72,10 +72,12 @@ public enum AudioFileSelection {
     public static func queueAdditions(_ urls: [URL], pending: [URL], limit: Int = 32) -> [URL] {
         let available = max(0, limit - pending.count)
         var seen = Set(pending)
-        return Array(urls.lazy.compactMap { url -> URL? in
-            guard let file = importableURL(url), seen.insert(file).inserted else { return nil }
-            return file
-        }.prefix(available))
+        var additions: [URL] = []
+        for url in urls {
+            if additions.count == available { break }
+            if let file = importableURL(url), seen.insert(file).inserted { additions.append(file) }
+        }
+        return additions
     }
 
     private static func importableURL(_ url: URL) -> URL? {
