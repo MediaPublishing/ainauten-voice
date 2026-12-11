@@ -38,12 +38,14 @@ struct AudioFileView: View {
                     Button(L10n.text("audioFile.export"), action: exportTranscript)
                 }
                 if let actionMessage { Text(actionMessage.text).foregroundStyle(.secondary) }
-                Text(model.audioFileText)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityLabel(L10n.text("audioFile.transcript") + "\n" + model.audioFileText)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L10n.text("audioFile.transcript")).font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(model.audioFileText).textSelection(.enabled)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
             }
         }
     }
