@@ -175,3 +175,24 @@
 "dictionary.lastMessage.empty" = "Nach deinem nächsten Diktat kannst du hier ein Wort übernehmen.";
 "dictionary.message.older" = "Ältere Nachricht";
 "dictionary.message.newer" = "Neuere Nachricht";
+
+"navigation.audioFile" = "Audiodatei";
+"audioFile.description" = "Transkribiere eine Audiodatei wie MP3, M4A oder WAV mit bis zu 20 Minuten Länge. Die Verarbeitung läuft auf diesem Mac. Währenddessen pausiert das Diktieren.";
+"audioFile.swiss" = "Aktives Sprachprofil: Schweizerdeutsch → Schriftdeutsch";
+"audioFile.choose" = "Audiodatei auswählen …";
+"audioFile.transcript" = "Transkript";
+"audioFile.export" = "Als TXT sichern …";
+"audioFile.reading" = "Audiodatei wird gelesen …";
+"audioFile.recognizing" = "Audio wird transkribiert …";
+"audioFile.cancelling" = "Transkription wird abgebrochen …";
+"audioFile.cancelled" = "Transkription abgebrochen.";
+"audioFile.unreadable" = "Die Audiodatei kann nicht gelesen werden. Versuche es mit MP3, M4A oder WAV.";
+"audioFile.tooLong" = "Diese Audiodatei ist länger als 20 Minuten.";
+"audioFile.noSpeech" = "In der Audiodatei wurde keine Sprache erkannt.";
+"audioFile.waitForDictation" = "Warte, bis deine laufenden Diktate verarbeitet sind, und wähle die Datei erneut aus.";
+"audioFile.modelsRequired" = "Das aktive Sprachmodell ist noch nicht bereit. Prüfe die Modelle unter Einrichtung.";
+"audioFile.failed" = "Das Audio konnte nicht transkribiert werden. Prüfe das Sprachmodell und versuche es erneut.";
+"audioFile.copied" = "Transkript kopiert.";
+"audioFile.copyFailed" = "Das Transkript konnte nicht kopiert werden.";
+"audioFile.saved" = "Transkript gespeichert.";
+"audioFile.saveFailed" = "Das Transkript konnte nicht gespeichert werden.";

@@ -175,3 +175,24 @@
 "dictionary.lastMessage.empty" = "After your next dictation, you can select a word here.";
 "dictionary.message.older" = "Older message";
 "dictionary.message.newer" = "Newer message";
+
+"navigation.audioFile" = "Audio file";
+"audioFile.description" = "Transcribe an audio file such as MP3, M4A, or WAV up to 20 minutes long. Processing runs on this Mac. Dictation pauses while the file is being transcribed.";
+"audioFile.swiss" = "Active speech profile: Swiss German → Standard German";
+"audioFile.choose" = "Choose audio file …";
+"audioFile.transcript" = "Transcript";
+"audioFile.export" = "Save as TXT …";
+"audioFile.reading" = "Reading audio file …";
+"audioFile.recognizing" = "Transcribing audio …";
+"audioFile.cancelling" = "Cancelling transcription …";
+"audioFile.cancelled" = "Transcription cancelled.";
+"audioFile.unreadable" = "This audio file could not be read. Try an MP3, M4A, or WAV file.";
+"audioFile.tooLong" = "This audio file is longer than 20 minutes.";
+"audioFile.noSpeech" = "No speech was detected in the audio file.";
+"audioFile.waitForDictation" = "Wait for your active dictations to finish, then select the file again.";
+"audioFile.modelsRequired" = "The active speech model is not ready. Check the models in Setup.";
+"audioFile.failed" = "Could not transcribe the audio. Check the speech model and try again.";
+"audioFile.copied" = "Transcript copied.";
+"audioFile.copyFailed" = "Could not copy the transcript.";
+"audioFile.saved" = "Transcript saved.";
+"audioFile.saveFailed" = "Could not save the transcript.";

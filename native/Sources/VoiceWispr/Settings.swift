@@ -4,13 +4,13 @@ import UniformTypeIdentifiers
 import VoiceWisprCore
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case overview = "Übersicht", history = "Verlauf", statistics = "Statistik"
+    case overview = "Übersicht", audioFile = "Audiodatei", history = "Verlauf", statistics = "Statistik"
     case setup = "Einrichtung", dictation = "Diktieren", formatting = "Text & Stil", dictionary = "Wörterbuch", migration = "Wispr Flow", privacy = "Datenschutz", updates = "Updates", beta = "Beta", help = "Hilfe"
     var id: String { rawValue }
     var title: String { L10n.text("navigation.\(previewKey)") }
-    private var previewKey: String { switch self { case .overview: "overview"; case .history: "history"; case .statistics: "statistics"; case .setup: "setup"; case .dictation: "dictation"; case .formatting: "formatting"; case .dictionary: "dictionary"; case .migration: "migration"; case .privacy: "privacy"; case .updates: "updates"; case .beta: "beta"; case .help: "help" } }
-    var icon: String { switch self { case .overview: "waveform"; case .history: "clock.arrow.circlepath"; case .statistics: "chart.bar.xaxis"; case .setup: "checklist"; case .dictation: "keyboard"; case .formatting: "text.alignleft"; case .dictionary: "character.book.closed"; case .migration: "arrow.left.arrow.right"; case .privacy: "lock"; case .updates: "arrow.triangle.2.circlepath"; case .beta: "flask"; case .help: "questionmark.circle" } }
-    var isMain: Bool { [.overview, .history, .statistics, .dictionary, .formatting].contains(self) }
+    private var previewKey: String { switch self { case .overview: "overview"; case .audioFile: "audioFile"; case .history: "history"; case .statistics: "statistics"; case .setup: "setup"; case .dictation: "dictation"; case .formatting: "formatting"; case .dictionary: "dictionary"; case .migration: "migration"; case .privacy: "privacy"; case .updates: "updates"; case .beta: "beta"; case .help: "help" } }
+    var icon: String { switch self { case .overview: "waveform"; case .audioFile: "waveform.badge.magnifyingglass"; case .history: "clock.arrow.circlepath"; case .statistics: "chart.bar.xaxis"; case .setup: "checklist"; case .dictation: "keyboard"; case .formatting: "text.alignleft"; case .dictionary: "character.book.closed"; case .migration: "arrow.left.arrow.right"; case .privacy: "lock"; case .updates: "arrow.triangle.2.circlepath"; case .beta: "flask"; case .help: "questionmark.circle" } }
+    var isMain: Bool { [.overview, .audioFile, .history, .statistics, .dictionary, .formatting].contains(self) }
     var previewName: String { switch self { case .overview: "overview"; case .history: "history"; case .statistics: "statistics"; case .dictionary: "dictionary"; case .updates: "updates"; case .beta: "beta"; case .help: "help"; default: "" } }
 }
 
@@ -77,7 +77,7 @@ struct SettingsView: View {
                 HStack(spacing: 10) { Image(systemName: "waveform").font(.system(size: 22, weight: .medium)); Text("AInauten Voice").font(.system(size: 17, weight: .semibold)) }.padding(.bottom, 28).padding(.top, 12)
                 ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                ForEach([SettingsSection.overview, .history, .statistics, .dictionary, .formatting, .help] + (settingsExpanded ? [.dictation, .setup, .migration, .privacy, .updates, .beta] : [])) { item in
+                ForEach([SettingsSection.overview, .audioFile, .history, .statistics, .dictionary, .formatting, .help] + (settingsExpanded ? [.dictation, .setup, .migration, .privacy, .updates, .beta] : [])) { item in
                     Button { section = item; focusedSection = item } label: {
                         Label(item.title, systemImage: item.icon).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 9).padding(.horizontal, 10)
                             .background(section == item ? Color.accentColor.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 7))
@@ -129,6 +129,7 @@ struct SettingsView: View {
                         }
                         switch section {
                         case .overview: DashboardView(model: model, availableWidth: geometry.size.width - 252)
+                        case .audioFile: AudioFileView(model: model)
                         case .history: HistoryView(model: model)
                         case .statistics: StatisticsView(model: model)
                         case .setup: onboarding
