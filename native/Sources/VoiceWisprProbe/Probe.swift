@@ -127,6 +127,17 @@ private struct StageFormatter: TextFormatting {
     static func main() async {
         do {
             let arguments = CommandLine.arguments
+            if arguments.dropFirst().first == "audio-file", arguments.count == 4 {
+                // Invoke only with an explicitly supplied synthetic or public fixture.
+                let file = URL(fileURLWithPath: arguments[2])
+                let language = arguments[3]
+                let speech: any SpeechTranscribing & SpeechSessionReconciling = language == "gsw"
+                    ? SwissGermanSpeechRuntime() : SpeechRuntime()
+                let began = ProcessInfo.processInfo.systemUptime
+                let text = try await AudioFileTranscription.transcribe(file, using: speech, languages: [language])
+                try emit(["text": text, "seconds": ProcessInfo.processInfo.systemUptime - began])
+                return
+            }
             if arguments.dropFirst().first == "swiss-transcribe", arguments.count >= 4 {
                 // Explicit public-fixture check. Never reads user settings,
                 // dictionary, microphone or cloud credentials; no target paste.

@@ -30,7 +30,7 @@ extension AppModel {
         lipHotkey.shortcut = lipShortcut
         lipHotkey.bindings = ShortcutBindings()
         lipHotkey.cancellationEnabled = lipSession && accessibilityGranted && !shortcutCapture
-        let available = lipEnabled && lipReady && cameraGranted && accessibilityGranted && !document.settings.paused && !conflict && !lipShortcutConflict && !shortcutCapture
+        let available = !audioFileBusy && lipEnabled && lipReady && cameraGranted && accessibilityGranted && !document.settings.paused && !conflict && !lipShortcutConflict && !shortcutCapture
         lipHotkey.enabled = available && (sessionID == nil || (lipSession && state == .recording))
         if available { _ = lipHotkey.install() }
         if lipEnabled && lipShortcutConflict { lipStatus = "Dieses Kürzel wird schon fürs Diktieren verwendet. Bitte wähle ein anderes." }
@@ -87,7 +87,7 @@ extension AppModel {
         }
     }
     func startLipReading() {
-        guard !quitting, !previewMode, sessionID == nil, lipEnabled, lipReady,
+        guard !quitting, !audioFileBusy, !previewMode, sessionID == nil, lipEnabled, lipReady,
               cameraGranted, accessibilityGranted, !document.settings.paused, !conflict, !lipShortcutConflict else { return }
         let id = UUID(); sessionID = id; lipSession = true
         closeRecovery(); quietDeliveryFeedback = false; errorMessage = nil; originalRequested = false
@@ -273,7 +273,65 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
     @Published private var swissStatusMessage: LocalizedMessage = .key("swiss.modelRequired", [])
     var swissStatus: String { swissStatusMessage.text }
     var swissEnabled: Bool { document.settings.usesSwissGerman }
-    var canChangeSpeechProfile: Bool { !loading && !preparing && !downloading && sessionID == nil && !hasQueuedWork && !lipPreparing && !lipSession && !quitting }
+    var canChangeSpeechProfile: Bool { !audioFileBusy && !loading && !preparing && !downloading && sessionID == nil && !hasQueuedWork && !lipPreparing && !lipSession && !quitting }
+    @Published private(set) var audioFileBusy = false
+    @Published private(set) var audioFileName: String?
+    @Published private(set) var audioFileText = ""
+    @Published private(set) var audioFileMessage: LocalizedMessage?
+    private var audioFileTask: Task<Void, Never>?
+
+    func transcribeAudioFile(_ url: URL) {
+        guard !audioFileBusy else { return }
+        guard sessionID == nil, !hasQueuedWork else {
+            audioFileMessage = .key("audioFile.waitForDictation", [])
+            return
+        }
+        guard canChangeSpeechProfile, (swissEnabled ? swissReady : baseModelsReady) else {
+            audioFileMessage = .key("audioFile.modelsRequired", [])
+            return
+        }
+        let route = DictationProcessingRoute(settings: document.settings, style: .original)
+        let recognizer: any SpeechTranscribing & SpeechSessionReconciling = route.usesSwissGerman ? swissSpeech : speech
+        audioFileName = url.lastPathComponent
+        audioFileText = ""
+        audioFileMessage = .key("audioFile.reading", [])
+        audioFileBusy = true
+        updateHotkey()
+        audioFileTask = Task { [weak self] in
+            defer {
+                self?.audioFileBusy = false
+                self?.audioFileTask = nil
+                self?.updateHotkey()
+            }
+            do {
+                let result = try await AudioFileTranscription.transcribe(url, using: recognizer, languages: route.languages) { [weak self] in
+                    await self?.audioFileDidDecode()
+                }
+                try Task.checkCancellation()
+                self?.audioFileText = result
+                self?.audioFileMessage = nil
+            } catch is CancellationError {
+                self?.audioFileMessage = .key("audioFile.cancelled", [])
+            } catch AudioFileTranscription.Failure.unreadable {
+                self?.audioFileMessage = .key("audioFile.unreadable", [])
+            } catch AudioFileTranscription.Failure.tooLong {
+                self?.audioFileMessage = .key("audioFile.tooLong", [])
+            } catch AudioFileTranscription.Failure.noSpeech {
+                self?.audioFileMessage = .key("audioFile.noSpeech", [])
+            } catch {
+                self?.audioFileMessage = .key("audioFile.failed", [])
+            }
+        }
+    }
+
+    func cancelAudioFile() {
+        audioFileTask?.cancel()
+        audioFileMessage = .key("audioFile.cancelling", [])
+    }
+
+    private func audioFileDidDecode() {
+        if !Task.isCancelled { audioFileMessage = .key("audioFile.recognizing", []) }
+    }
     private let swissDownloader = ModelDownloader()
     private let swissSpeech = SwissGermanSpeechRuntime()
     private var swissDownloadTask: Task<Void, Never>?
@@ -795,7 +853,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         updateHotkey()
     }
     private func updateHotkey() {
-        if speechProfileNeedsPreparation, sessionID == nil, !hasQueuedWork, !loading, !quitting {
+        if speechProfileNeedsPreparation, !audioFileBusy, sessionID == nil, !hasQueuedWork, !loading, !quitting {
             modelsReady = false; swissReady = false
             if !preparing, !downloading, !swissDownloading {
                 speechProfileNeedsPreparation = false
@@ -813,7 +871,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         hotkey.shortcut = document.settings.shortcut
         hotkey.bindings = document.settings.shortcutBindings ?? ShortcutBindings()
         updateLipHotkey()
-        let allowed = !preparing && modelsReady && (!swissEnabled || swissReady) && microphoneGranted && accessibilityGranted && !lipSession && !conflict && !document.settings.paused && !shortcutCapture
+        let allowed = !audioFileBusy && !preparing && modelsReady && (!swissEnabled || swissReady) && microphoneGranted && accessibilityGranted && !lipSession && !conflict && !document.settings.paused && !shortcutCapture
         // A result panel, including manual history/partial text, never blocks
         // a new dictation. start() closes it while retaining the hold gesture.
         hotkey.enabled = allowed && acceptsDictationGesture
@@ -884,7 +942,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         }
     }
     func prepareModels() async {
-        guard !quitting, sessionID == nil, !hasQueuedWork, !preparing else { return }
+        guard !quitting, !audioFileBusy, sessionID == nil, !hasQueuedWork, !preparing else { return }
         let token = UUID(); speechPreparationID = token
         speechProfileNeedsPreparation = false
         let swiss = swissEnabled
@@ -1004,6 +1062,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         captureStartupMilliseconds = max(0, receivedAt - requestedAt) * 1000
     }
     func start(practice: Bool = false) {
+        guard !audioFileBusy else { return }
         if !practice && !previewMode { startQueuedCapture(); return }
         guard !hasQueuedWork else { return }
         let requestedAt = ProcessInfo.processInfo.systemUptime
