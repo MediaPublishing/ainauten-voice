@@ -541,7 +541,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         updates.busy = { [weak self] in
             guard let self else { return true }
             return UpdatePolicy.busy(recording: self.state == .recording,
-                processing: self.state == .processing || self.hasQueuedWork,
+                processing: self.state == .processing || self.hasQueuedWork || self.audioFileBusy,
                 setup: self.loading || self.downloading || self.swissDownloading || self.preparing || self.importing || self.switchingWispr || self.lipPreparing || self.lipInstalling || !self.document.settings.onboardingComplete)
         }
         if !previewMode { updates.start() }
@@ -828,6 +828,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         // Never let its relaunch cancel an active recording or processing task.
         if updates.installingUpdate && updates.busy() { return .terminateCancel }
         if !quitting {
+            audioFileTask?.cancel()
             quitting = true; cancel(); downloadTask?.cancel(); swissDownloadTask?.cancel(); speechPreparationID = UUID(); swissDownloadID = UUID(); refreshClock?.invalidate(); lipPreparation?.cancel()
             let pendingSave = saveTask, pendingHistory = historyWriteTask
             Task { await lipRuntime.cancel(); await lipInstaller.cancel(); await pendingSave?.value; await pendingHistory?.value; await formatter.shutdown(); await mediaPlayback.finishPendingCommands(); shutdownComplete = true; sender.reply(toApplicationShouldTerminate: true) }
