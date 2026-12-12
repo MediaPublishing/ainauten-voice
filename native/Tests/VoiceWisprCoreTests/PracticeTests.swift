@@ -5,6 +5,28 @@ final class PracticeTests: XCTestCase {
     private func result(_ text: String = "Hallo Fabian.", complete: Bool = true, fallback: Bool = false) -> DictationResult {
         .init(id: UUID(), text: text, original: text, usedFallback: fallback, duration: 5, isComplete: complete)
     }
+    func testPracticeAlwaysUsesLocalFormattingWithoutChangingDictationSettings() {
+        var settings = Settings()
+        settings.cloudEnabled = true
+        for style in TextStyle.allCases {
+            let route = DictationProcessingRoute(settings: settings, style: style, practice: true)
+            XCTAssertFalse(route.usesCloudFormatter)
+            XCTAssertEqual(route.languages, settings.languages)
+        }
+        XCTAssertTrue(DictationProcessingRoute(settings: settings, style: .cleaned).usesCloudFormatter)
+    }
+
+    func testRepeatingSetupPreservesExplicitPause() {
+        var settings = Settings()
+        settings.paused = true
+        settings.finishInitialSetup()
+        XCTAssertTrue(settings.onboardingComplete)
+        XCTAssertFalse(settings.paused)
+        settings.paused = true
+        settings.finishInitialSetup()
+        XCTAssertTrue(settings.paused)
+    }
+
     func testRecognizedTextRemainsAvailableAfterProbeCompletion() {
         var feedback = PracticeFeedback(); let id = UUID(); let text = result()
         feedback.begin(id); feedback.processing(id)

@@ -20,7 +20,7 @@ out = args.output.resolve() if args.output else root/'artifacts/portable-checks'
 if args.only:
     out = out/('selected-' + '-'.join(p.stem for p in sources))
 out.mkdir(parents=True, exist_ok=True)
-mapping = {'XCTestCase':'ContractCase', 'XCTAssertEqual':'expectEqual', 'XCTAssertTrue':'expectTrue', 'XCTAssertFalse':'expectFalse', 'XCTAssertNil':'expectNil', 'XCTAssertGreaterThan':'expectGreater', 'XCTAssertLessThan':'expectLess', 'XCTAssertThrowsError':'expectThrows', 'XCTUnwrap':'unwrap', 'XCTFail':'fail'}
+mapping = {'XCTestCase':'ContractCase', 'XCTAssertEqual':'expectEqual', 'XCTAssertTrue':'expectTrue', 'XCTAssertFalse':'expectFalse', 'XCTAssertNil':'expectNil', 'XCTAssertGreaterThan':'expectGreater', 'XCTAssertLessThan':'expectLess', 'XCTAssertLessThanOrEqual':'expectLessOrEqual', 'XCTAssertThrowsError':'expectThrows', 'XCTUnwrap':'unwrap', 'XCTFail':'fail'}
 calls = []
 for source in sources:
     text = source.read_text().replace('import XCTest', 'import Foundation')
@@ -46,8 +46,12 @@ func expectFalse(_ x: Bool, _ message: String = "", file: StaticString = #filePa
 func expectNil<T>(_ x: T?, file: StaticString = #filePath, line: UInt = #line) { expectTrue(x == nil,file:file,line:line) }
 func expectGreater<T: Comparable>(_ a: T, _ b: T, file: StaticString = #filePath, line: UInt = #line) { expectTrue(a > b,file:file,line:line) }
 func expectLess<T: Comparable>(_ a: T, _ b: T, file: StaticString = #filePath, line: UInt = #line) { expectTrue(a < b,file:file,line:line) }
-func expectThrows<T>(_ expression: @autoclosure () throws -> T, file: StaticString = #filePath, line: UInt = #line) { do { _ = try expression(); fail("expected error",file:file,line:line) } catch {} }
-func unwrap<T>(_ x: T?, file: StaticString = #filePath, line: UInt = #line) throws -> T { guard let x else { fail("nil",file:file,line:line); throw CheckFailure.unwrapped }; return x }
+func expectLessOrEqual<T: Comparable>(_ a: T, _ b: T, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) { if !(a <= b) { fail(message,file:file,line:line) } }
+func expectThrows<T>(_ expression: @autoclosure () throws -> T, _ message: String = "", file: StaticString = #filePath, line: UInt = #line, _ handle: (Error) -> Void = { _ in }) {
+    do { _ = try expression(); fail(message.isEmpty ? "expected error" : message,file:file,line:line) }
+    catch { handle(error) }
+}
+func unwrap<T>(_ x: T?, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) throws -> T { guard let x else { fail(message.isEmpty ? "nil" : message,file:file,line:line); throw CheckFailure.unwrapped }; return x }
 @MainActor func run(_ name: String, _ body: () async throws -> Void) async { let before = failures; do { try await body() } catch { fail("\\(name): \\(error)") }; print("\\(failures == before ? "PASS" : "FAIL") \\(name)") }
 @main struct Checks { @MainActor static func main() async {
 '''
@@ -63,8 +67,8 @@ module = build/'Modules'
 cmd = ['xcrun','swiftc','-parse-as-library','-D','DEBUG','-target','arm64-apple-macosx14.0','-I',str(module),'-I',str(root/'Sources/CSQLite'),'-I',str(build/'FastClusterWrapper.build'),'-I',str(build/'MachTaskSelfWrapper.build'),'-F',str(build),'-L',str(build),'-framework','llama','-framework','Accelerate','-framework','CoreML','-framework','AppKit','-framework','AVFoundation','-framework','ApplicationServices','-framework','Security','-framework','Carbon','-lsqlite3','-lc++','-Xlinker','-rpath','-Xlinker',str(build)]
 if args.sdk: cmd += ['-sdk', str(args.sdk)]
 for target in ['FastClusterWrapper', 'MachTaskSelfWrapper']:
-    cmd += ['-Xcc', '-fmodule-map-file=' + str(root/'.build/checkouts/FluidAudio/Sources'/target/'include/module.modulemap')]
-    cmd += ['-Xcc', '-I'+str(root/'.build/checkouts/FluidAudio/Sources'/target/'include')]
+    cmd += ['-Xcc', '-fmodule-map-file=' + str(scratch/'checkouts/FluidAudio/Sources'/target/'include/module.modulemap')]
+    cmd += ['-Xcc', '-I'+str(scratch/'checkouts/FluidAudio/Sources'/target/'include')]
 objects=[]
 for target in ['VoiceWisprCore.build','FluidAudio.build','FastClusterWrapper.build','MachTaskSelfWrapper.build']:
     objects += [str(p) for p in (build/target).glob('*.o')]

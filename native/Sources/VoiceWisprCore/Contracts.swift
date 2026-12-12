@@ -108,6 +108,12 @@ public struct Settings: Codable, Equatable, Sendable {
     public var paused = false
     public var importedWisprShortcut = false
     public init() {}
+    /// Repeating the wizard must respect a later, deliberate shortcut pause.
+    public mutating func finishInitialSetup() {
+        guard !onboardingComplete else { return }
+        onboardingComplete = true
+        paused = false
+    }
     public func style(for bundleID: String?) -> TextStyle { manualStyle ?? bundleID.flatMap { appStyles[$0] } ?? defaultStyle }
 }
 
@@ -117,10 +123,10 @@ public struct DictationProcessingRoute: Sendable {
     public let usesSwissGerman: Bool
     public let languages: [String]
     public let usesCloudFormatter: Bool
-    public init(settings: Settings, style: TextStyle) {
+    public init(settings: Settings, style: TextStyle, practice: Bool = false) {
         usesSwissGerman = settings.usesSwissGerman
         languages = usesSwissGerman ? ["de"] : settings.languages
-        usesCloudFormatter = !usesSwissGerman && settings.cloudEnabled && style != .original
+        usesCloudFormatter = !practice && !usesSwissGerman && settings.cloudEnabled && style != .original
     }
     public func selectFormatter(local: any TextFormatting, cloud: () throws -> any TextFormatting) throws -> any TextFormatting {
         if usesCloudFormatter { return try cloud() }
