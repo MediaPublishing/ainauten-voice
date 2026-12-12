@@ -30,7 +30,9 @@ Der Download enthält den separat signierten Sparkle-Updater, Hilfe, einen aktiv
 
 ## Sprachrückmeldung und unpersönlicher Probetest
 
-Das Probediktat zeigt den erkannten Text in der Einrichtung. Es wird nicht automatisch in eine andere App eingefügt. Beispieltexte und Vorschauen verwenden keine persönliche Anrede.
+Im Entwicklungsstand bleibt die Probe lokal. Sie zeigt Rohtext und Ausgabe nach Wörterbuch und Formatierung getrennt. Erst „Im Testfeld einfügen“ übergibt die Ausgabe an ein leeres macOS-Textfeld in der App und vergleicht dessen Inhalt mit der Ausgabe. Eine neue Probe setzt den Vergleich zurück. Der Test greift weder auf externe Fenster noch auf die Zwischenablage zu. „Kopieren“ bleibt eine getrennte, bewusste Aktion.
+
+Für die deutsche Prüfung eignet sich „Claude prüft die Cloud in Zürich. Fünf Bäume stehen am grünen Hügel.“ Stimmen Namen und Umlaute schon im Rohtext? Ändert sich ein Wort erst in der Ausgabe? Stimmt der eingefügte Text mit der Ausgabe überein? Ein erfolgreicher Vergleich im Testfeld sagt nichts über die Richtigkeit der Spracherkennung oder die automatische Zustellung in einer anderen App aus.
 
 ## Offene Grenzen
 

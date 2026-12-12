@@ -1130,7 +1130,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         practiceSession = practice; originalRequested = false; acceptedSamples = 0; pendingSamples = [:]; appendTask = nil
         practiceError = false
         errorMessage = nil
-        if practice { practiceFeedback.begin(id) }
+        if practice { practiceFeedback.begin(id, style: document.settings.style(for: nil)) }
         practiceStopper = PracticeSession()
         let targetPID = practice ? nil : NSWorkspace.shared.frontmostApplication?.processIdentifier
         focus = nil; inputFocusRecovery = nil

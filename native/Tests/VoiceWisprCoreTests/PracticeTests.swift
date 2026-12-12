@@ -5,6 +5,48 @@ final class PracticeTests: XCTestCase {
     private func result(_ text: String = "Hallo Fabian.", complete: Bool = true, fallback: Bool = false) -> DictationResult {
         .init(id: UUID(), text: text, original: text, usedFallback: fallback, duration: 5, isComplete: complete)
     }
+    @MainActor func testLocalFieldReadsBackFinalTextAndResetsBetweenRuns() async {
+        let id = UUID(), next = UUID()
+        var feedback = PracticeFeedback()
+        feedback.begin(id, style: .cleaned)
+        let probe = DictationResult(id: id, text: "Claude prüft die Cloud in Zürich.\nFünf Bäume.",
+                                    original: "claude prüft die cloud in zürich fünf bäume", usedFallback: false, duration: 5)
+        XCTAssertTrue(feedback.finish(id, result: probe))
+        XCTAssertEqual(feedback.style, .cleaned)
+        XCTAssertEqual(feedback.result?.original, probe.original)
+        XCTAssertNil(feedback.fieldCheck)
+        feedback.checkInsertion(for: id)
+        XCTAssertEqual(feedback.fieldCheck?.observed, probe.text)
+        XCTAssertEqual(feedback.fieldCheck?.matches, true)
+        feedback.begin(next, style: .original)
+        XCTAssertNil(feedback.fieldCheck)
+        XCTAssertTrue(feedback.finish(next, result: result("Neues Diktat.")))
+        feedback.checkInsertion(for: id)
+        XCTAssertNil(feedback.fieldCheck)
+        XCTAssertEqual(feedback.style, .original)
+    }
+
+    @MainActor func testPartialOrFailedPracticeHasNoInsertionEvidence() async {
+        var feedback = PracticeFeedback()
+        let id = UUID()
+        let partial = result("Teiltext", complete: false)
+        feedback.begin(id)
+        feedback.fail(id, message: "Abbruch", partial: partial)
+        feedback.checkInsertion(for: partial.id)
+        XCTAssertNil(feedback.fieldCheck)
+        feedback.begin(id)
+        feedback.fail(id, message: "Stille")
+        feedback.checkInsertion(for: id)
+        XCTAssertNil(feedback.fieldCheck)
+    }
+
+    func testFieldCheckDoesNotGradeRecognitionOrSilentlyAcceptChangedWords() {
+        let output = "Claude prüft die Cloud in Zürich."
+        XCTAssertFalse(PracticeFeedback.FieldCheck(output: output, observed: "Cloud prüft die Cloud in Zürich.").matches)
+        XCTAssertFalse(PracticeFeedback.FieldCheck(output: output, observed: "").matches)
+        XCTAssertTrue(PracticeFeedback.FieldCheck(output: output, observed: output.decomposedStringWithCanonicalMapping).matches)
+    }
+
     func testPracticeAlwaysUsesLocalFormattingWithoutChangingDictationSettings() {
         var settings = Settings()
         settings.cloudEnabled = true

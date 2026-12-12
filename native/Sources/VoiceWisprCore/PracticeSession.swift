@@ -1,9 +1,33 @@
+import AppKit
 import Foundation
 
 /// The current probe is separate from the persisted setup flag. Its text lives
 /// only in memory, remains visible after completion, and cannot be replaced by
 /// a late result from an aborted or earlier probe.
 public struct PracticeFeedback: Sendable {
+    /// This is an AppKit field readback, never an acknowledgement from another app.
+    public struct FieldCheck: Equatable, Sendable {
+        public let observed: String
+        public let matches: Bool
+        init(output: String, observed: String) {
+            self.observed = observed
+            matches = !output.isEmpty && DeliveryVerification.confirmed(
+                baseline: "", selection: NSRange(location: 0, length: 0),
+                insertion: output, observed: observed, caret: nil)
+        }
+    }
+    public private(set) var fieldCheck: FieldCheck?
+    public private(set) var style: TextStyle?
+
+    @MainActor public mutating func checkInsertion(for resultID: UUID) {
+        guard succeeded, let result, result.id == resultID, result.isComplete else { return }
+        let field = NSTextView(frame: NSRect(x: 0, y: 0, width: 360, height: 80))
+        field.isRichText = false
+        field.isAutomaticTextReplacementEnabled = false
+        field.insertText(result.text, replacementRange: NSRange(location: 0, length: 0))
+        fieldCheck = FieldCheck(output: result.text, observed: field.string)
+    }
+
     public enum Phase: Sendable { case idle, recording, processing, recognized, partial, failed, cancelled }
     public private(set) var phase: Phase = .idle
     public private(set) var result: DictationResult?
@@ -12,7 +36,8 @@ public struct PracticeFeedback: Sendable {
     public init() {}
     public var isActive: Bool { phase == .recording || phase == .processing }
     public var succeeded: Bool { phase == .recognized }
-    public mutating func begin(_ id: UUID) {
+    public mutating func begin(_ id: UUID, style: TextStyle? = nil) {
+        self.style = style; fieldCheck = nil
         sessionID = id; phase = .recording; result = nil; message = ""
     }
     public mutating func processing(_ id: UUID) {
