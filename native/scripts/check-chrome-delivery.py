@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check real Core delivery in Comet using an owned synthetic loopback page.
+"""Check real Core delivery in Chrome using an owned synthetic loopback page.
 Uses existing AX permission without requesting or changing permissions. Clipboard
 bytes stay in RAM. Only boolean/count DOM results cross the loopback connection.
 No microphone, speech models, user profiles, submitted messages or cloud calls.
@@ -137,10 +137,10 @@ def main():
     parser.add_argument('--editor', choices=['textarea', 'contenteditable'])
     parser.add_argument('--mode', choices=['selection', 'caret', 'long', 'focus', 'long-extra', 'long-mismatch', 'long-truncated'])
     parser.add_argument('--include-negatives', action='store_true', help='Also reject receiver-side excess, changed and incomplete long text.')
-    parser.add_argument('--output', type=Path, default=root / 'artifacts/receipts/comet-delivery-current.json')
+    parser.add_argument('--output', type=Path, default=root / 'artifacts/receipts/chrome-delivery-current.json')
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    out = args.artifacts_dir or root / 'artifacts/comet-delivery-checks'
+    out = args.artifacts_dir or root / 'artifacts/chrome-delivery-checks'
     out = out.resolve()
     if not out.is_relative_to(root / 'artifacts'):
         parser.error('artifacts-dir must be inside native/artifacts')
@@ -165,8 +165,8 @@ def main():
             command += ['-Xcc', '-fmodule-map-file=' + str(include / 'module.modulemap'), '-Xcc', '-I' + str(include)]
         for target in ['VoiceWisprCore.build', 'FluidAudio.build', 'FastClusterWrapper.build', 'MachTaskSelfWrapper.build']:
             command += [str(p) for p in sorted((build / target).glob('*.o'))]
-        binary = out / 'CometDeliveryChecks'
-        command += [str(root / 'Tests/Native/CometDeliveryChecks.swift'), '-o', str(binary)]
+        binary = out / 'ChromeDeliveryChecks'
+        command += [str(root / 'Tests/Native/ChromeDeliveryChecks.swift'), '-o', str(binary)]
         run = subprocess.run(command, cwd=root, capture_output=True, text=True)
         (out / 'compile.log').write_text(run.stdout + run.stderr)
         if run.returncode:
@@ -187,7 +187,7 @@ def main():
     report = {'startedAt': started, 'endedAt': datetime.now(timezone.utc).isoformat(),
               'expectedCases': len(editors) * len(modes), 'allPassed': len(cases) == len(editors) * len(modes) and all(isinstance(case['native'], dict) and case['native'].get('passed') for case in cases), 'cases': cases,
               'nativeBinarySHA256': hashlib.sha256(binary.read_bytes()).hexdigest(), 'productionChanged': False, 'clipboardContentsLogged': False, 'microphoneUsed': False, 'modelsLoaded': False,
-              'scope': 'Requested real Comet Core delivery cases with independent DOM metadata; no physical hotkey, microphone, ASR, installed-app recovery UI or full OS matrix/p95 acceptance.'}
+              'scope': 'Requested real Chrome Core delivery cases with independent DOM metadata; no physical hotkey, microphone, ASR, installed-app recovery UI or full OS matrix/p95 acceptance.'}
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
     print(json.dumps({'allPassed': report['allPassed'], 'cases': len(cases), 'passed': sum(bool(case['native'] and case['native'].get('passed')) for case in cases)}))
     return 0 if report['allPassed'] else 1

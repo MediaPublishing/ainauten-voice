@@ -5,9 +5,9 @@ import Carbon
 import CryptoKit
 import VoiceWisprCore
 
-/// Explicit UI test: only an owned synthetic loopback page in Comet.
+/// Explicit UI test: only an owned synthetic loopback page in Chrome.
 /// No microphone/models; clipboard formats stay in memory. Uses existing AX.
-@main struct CometDeliveryChecks {
+@main struct ChromeDeliveryChecks {
     @MainActor static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         AXUIElementSetMessagingTimeout(element, 0.05)
         var value: CFTypeRef?
@@ -108,15 +108,21 @@ import VoiceWisprCore
         let negative = mode.hasPrefix("long-")
         let insertion = mode.hasPrefix("long") ? String(repeating: "Öffentlicher Absatz. 12,5 bleibt unverändert, nicht 20. 👋\n", count: 400) : "öffentlicher Testtext 👋"
         let previous = NSWorkspace.shared.frontmostApplication
-        let cometURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "ai.perplexity.comet")!
+        guard let chromeURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else {
+            print(#"{"passed":false,"reason":"chromeUnavailable"}"#); return
+        }
         let configuration = NSWorkspace.OpenConfiguration(); configuration.activates = true
         configuration.addsToRecentItems = false
         let app: NSRunningApplication = try await withCheckedThrowingContinuation { continuation in
-            NSWorkspace.shared.open([file], withApplicationAt: cometURL, configuration: configuration) { app, error in
+            NSWorkspace.shared.open([file], withApplicationAt: chromeURL, configuration: configuration) { app, error in
                 if let app { continuation.resume(returning: app) }
-                else { continuation.resume(throwing: error ?? NSError(domain: "OwnedComet", code: 1)) }
+                else { continuation.resume(throwing: error ?? NSError(domain: "OwnedChrome", code: 1)) }
             }
         }
+        guard app.bundleIdentifier == "com.google.Chrome" else {
+            print(#"{"passed":false,"reason":"unexpectedBrowser"}"#); return
+        }
+        WebAccessibility.enable(for: app)
         // Document activation/selection restoration is asynchronous; let the
         // owned fixture settle before setting the explicit test selection.
         try await Task.sleep(for: .seconds(1))
@@ -227,7 +233,7 @@ import VoiceWisprCore
             "clipboardMaterialized": before != nil, "clipboardByteEqual": equal, "clipboardContentsLogged": false,
             "rendererExpectedValueMatched": rendererMatched, "rendererEventCountsMatched": rendererEventsMatch, "rendererFocusMatched": rendererFocusMatches, "closedOwnTab": closed, "foregroundAppRestored": foregroundRestored,
             "deliverySeconds": Double(duration.seconds) + Double(duration.attoseconds)/1e18,
-            "scope": "One real guarded Comet Core delivery case; no microphone, physical hotkey, ASR, installed-app recovery UI or full OS matrix/p95 acceptance"]
+            "scope": "One real guarded Chrome Core delivery case; no microphone, physical hotkey, ASR, installed-app recovery UI or full OS matrix/p95 acceptance"]
         print(String(decoding: try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]), as: UTF8.self))
     }
 }

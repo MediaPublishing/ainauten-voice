@@ -1473,7 +1473,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         // Computer Use may address a background window without activating it.
         // Never let the public diagnostic insert into an unintended app.
         if previewMode, CommandLine.arguments.contains("--test-delivery"),
-           !["com.apple.TextEdit", "ai.perplexity.comet"].contains(target?.bundleID ?? "") {
+           !["com.apple.TextEdit", "com.google.Chrome"].contains(target?.bundleID ?? "") {
             print("DELIVERY_TEST_TARGET_MISMATCH \(target?.bundleID ?? "unavailable")"); fflush(stdout); return
         }
         if previewMode, CommandLine.arguments.contains("--test-delivery") {

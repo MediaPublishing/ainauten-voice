@@ -108,7 +108,7 @@ final class MigrationDeliveryTests: XCTestCase {
         XCTAssertEqual(service.preview().unsupportedCounts["format"], 1)
     }
     @MainActor func testBrowserAndElectronFieldsUsePasteOnFirstAttempt() {
-        for bundleID in ["ai.perplexity.comet", "com.tinyspeck.slackmacgap", "com.openai.codex", "com.apple.Safari"] {
+        for bundleID in ["com.google.Chrome", "com.tinyspeck.slackmacgap", "com.openai.codex", "com.apple.Safari"] {
             XCTAssertFalse(DeliveryCoordinator.usesDirectSelection(bundleID: bundleID, role: "AXTextArea"))
             XCTAssertFalse(DeliveryCoordinator.usesDirectSelection(bundleID: bundleID, role: "AXTextField"))
         }
