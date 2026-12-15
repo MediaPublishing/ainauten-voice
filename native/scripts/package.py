@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build a signed app and DMG without deleting existing artifacts or keys."""
-import argparse, base64, datetime, os, pathlib, plistlib, re, shutil, subprocess
+import argparse, base64, datetime, hashlib, os, pathlib, plistlib, re, shutil, subprocess
 from package_dmg import create_dmg
 
 root = pathlib.Path(__file__).resolve().parents[1]
@@ -145,7 +145,16 @@ for name in ['pyproject.toml', 'uv.lock']:
 shutil.copytree(root/'lipreading_runtime/licenses', lip/'licenses')
 shutil.copytree(root/'lipreading_runtime/german', lip/'german', ignore=shutil.ignore_patterns('__pycache__', '.venv'))
 uv = pathlib.Path('/opt/homebrew/Cellar/uv/0.12.5/bin/uv')
-if not uv.exists(): raise SystemExit('Pinned uv 0.12.5 is required for packaging the optional installer')
+if not uv.exists():
+    # Offline fallback from the notarized arm64 0.1.25 (32) package.
+    uv = root/'Vendor/uv-0.12.5/bin/uv'
+    for asset, expected in [
+        (uv, '08fde10ea4b881031f5068b999e06eae42b38dfd5f101171fe1e1b243913991c'),
+        (uv.parents[1]/'LICENSE-APACHE', 'c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4'),
+        (uv.parents[1]/'LICENSE-MIT', '860e3d7a86b84e6a7012c7a635fc64df475cebc6cce34dfeb73a5982ec58176c'),
+    ]:
+        if not asset.is_file() or asset.is_symlink() or hashlib.sha256(asset.read_bytes()).hexdigest() != expected:
+            raise SystemExit('Missing or invalid pinned uv 0.12.5 package asset: ' + asset.name)
 shutil.copy2(uv, lip/'uv')
 for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
     shutil.copy2(uv.parents[1]/name, lip/'licenses'/('uv-' + name))
