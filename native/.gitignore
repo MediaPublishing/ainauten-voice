@@ -23,3 +23,6 @@ Vendor/bootstrap-staging-*/
 *.dSYM/
 *.xcarchive
 *.pkg
+
+# Hash-verified offline copy of the existing signed packaging tool
+Vendor/uv-0.12.5/

@@ -59,15 +59,18 @@ import VoiceWisprCore
               file.lastPathComponent.hasPrefix("AInauten-Voice-Delivery-") else { return }
         let mode = CommandLine.arguments[2]
         guard ["editable-control", "secure", "secure-input", "readonly", "disabled"].contains(mode),
-              let comet = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "ai.perplexity.comet") else { return }
+              let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else { return }
         let previous = NSWorkspace.shared.frontmostApplication
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true; configuration.addsToRecentItems = false
         let app: NSRunningApplication = try await withCheckedThrowingContinuation { continuation in
-            NSWorkspace.shared.open([file], withApplicationAt: comet, configuration: configuration) { app, error in
+            NSWorkspace.shared.open([file], withApplicationAt: chrome, configuration: configuration) { app, error in
                 if let app { continuation.resume(returning: app) }
                 else { continuation.resume(throwing: error ?? NSError(domain: "OwnedProtectedControl", code: 1)) }
             }
+        }
+        guard app.bundleIdentifier == "com.google.Chrome" else {
+            print(#"{"passed":false,"reason":"unexpectedBrowser"}"#); return
         }
         WebAccessibility.enable(for: app)
         var ownedWindow: AXUIElement?

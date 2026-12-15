@@ -1097,8 +1097,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         settingsNavigation = SettingsNavigation(section: .overview, setupStep: nil)
     }
     private func markSetupComplete() {
-        document.settings.onboardingComplete = true
-        document.settings.paused = false
+        document.settings.finishInitialSetup()
         updateHotkey()
     }
     func startPractice() { start(practice: true) }
@@ -1131,7 +1130,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         practiceSession = practice; originalRequested = false; acceptedSamples = 0; pendingSamples = [:]; appendTask = nil
         practiceError = false
         errorMessage = nil
-        if practice { practiceFeedback.begin(id) }
+        if practice { practiceFeedback.begin(id, style: document.settings.style(for: nil)) }
         practiceStopper = PracticeSession()
         let targetPID = practice ? nil : NSWorkspace.shared.frontmostApplication?.processIdentifier
         focus = nil; inputFocusRecovery = nil
@@ -1158,7 +1157,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
                 }
                 guard sessionID == id, !Task.isCancelled else { return }
                 let style = settings.style(for: focus?.bundleID)
-                let route = DictationProcessingRoute(settings: settings, style: style)
+                let route = DictationProcessingRoute(settings: settings, style: style, practice: practice)
                 let languages = route.languages
                 historyContext = HistoryCaptureContext(date: Date(), style: style, bundleID: focus?.bundleID,
                     appName: focus.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.localizedName }, enabled: document.settings.historyEnabled ?? true)
@@ -1253,7 +1252,8 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
                 let result = try await pipeline.finish()
                 guard sessionID == id, !Task.isCancelled else { return }
                 guard !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoSpeechDetected(errorDescription: "Keine Sprache erkannt. Bitte sprich einen ganzen Satz und versuche es erneut.") }
-                results.insert(result, at: 0); results = Array(results.prefix(5))
+                // A practice run must never become the global copy/paste shortcut target.
+                if !practice { results.insert(result, at: 0); results = Array(results.prefix(5)) }
                 if practice && result.isComplete { document.settings.practiceCompleted = true }
                 let outcome: DeliveryOutcome
                 if practice { outcome = DeliveryOutcome(.notAttempted) }
@@ -1269,20 +1269,28 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
                     practiceFeedback.finish(id, result: result)
                     practiceError = !result.isComplete
                     state = result.isComplete ? .success : .error; status = result.isComplete ? "Probediktat erkannt" : "Probediktat unvollständig"
-                    if result.isComplete && canCompleteSetup { markSetupComplete() }
+                    if result.isComplete && canCompleteSetup && !conflict { markSetupComplete() }
                     if !result.isComplete { resetErrorSoon() }
                 }
                 else { presentDelivery(outcome, result: result) }
-                if practice { Task { try? await Task.sleep(for: .seconds(1.5)); guard self.sessionID == nil, self.state == .success, self.results.first?.id == result.id else { return }; self.state = .paused; self.updateHotkey() } }
+                if practice && result.isComplete {
+                    let shownID = statusRevision
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        guard self.sessionID == nil, self.state == .success, self.statusRevision == shownID else { return }
+                        self.state = .paused
+                        self.updateHotkey()
+                    }
+                }
             } catch let partial as PartialDictationError {
                 guard sessionID == id, !Task.isCancelled else { return }
                 reports.record(component: .recognition, code: .processingFailed)
-                results.insert(partial.result, at: 0); results = Array(results.prefix(5))
                 if practice {
                     practiceFeedback.fail(id, message: "Die Erkennung wurde unterbrochen. Der folgende Teiltext ist unvollständig. " + partial.localizedDescription, partial: partial.result)
                     practiceError = true
                     cancel(); state = .error; status = "Probediktat prüfen"; resetErrorSoon(); return
                 }
+                results.insert(partial.result, at: 0); results = Array(results.prefix(5))
                 if let context = historyContext { recordHistory(partial.result, context: context, delivery: .notAttempted) }
                 cancel(); state = .error; status = "Teiltext anzeigen"
                 recoveryReasonMessage = .joined([.key("recovery.partialPrefix", []), L10n.message(partial.localizedDescription)], " ")
@@ -1465,7 +1473,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         // Computer Use may address a background window without activating it.
         // Never let the public diagnostic insert into an unintended app.
         if previewMode, CommandLine.arguments.contains("--test-delivery"),
-           !["com.apple.TextEdit", "ai.perplexity.comet"].contains(target?.bundleID ?? "") {
+           !["com.apple.TextEdit", "com.google.Chrome"].contains(target?.bundleID ?? "") {
             print("DELIVERY_TEST_TARGET_MISMATCH \(target?.bundleID ?? "unavailable")"); fflush(stdout); return
         }
         if previewMode, CommandLine.arguments.contains("--test-delivery") {
