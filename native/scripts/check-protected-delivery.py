@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real Core guards in owned Comet controls, using synthetic public data only.
+"""Real Core guards in owned Chrome controls, using synthetic public data only.
 
 No microphone/models, actual passwords, user profiles or permission changes.
 The secure-input case briefly enables and balances its own OS secure-input
@@ -65,7 +65,7 @@ def main():
         if run.returncode:
             print(run.stderr); return run.returncode
     # Reuse the established owned-tab HTTP lifecycle and metadata-only schema.
-    spec = importlib.util.spec_from_file_location('owned_comet', root / 'scripts/check-comet-delivery.py')
+    spec = importlib.util.spec_from_file_location('owned_chrome', root / 'scripts/check-chrome-delivery.py')
     owner = importlib.util.module_from_spec(spec); spec.loader.exec_module(owner)
     owner.page = page
     cases = []

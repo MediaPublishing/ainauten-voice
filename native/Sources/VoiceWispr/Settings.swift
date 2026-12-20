@@ -240,9 +240,7 @@ struct SettingsView: View {
                     .foregroundStyle(model.practiceFeedback.succeeded ? Color.green : Color.primary)
             }
             if let result = model.practiceFeedback.result {
-                HStack { Text(result.isComplete ? L10n.text("practice.text") : L10n.text("practice.partialText")).font(.system(size: 13, weight: .semibold)); Spacer(); Button(L10n.text("common.copy")) { model.copyPracticeResult() } }
-                Text(result.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
-                if result.usedFallback { Label(L10n.text("practice.fallback"), systemImage: "info.circle").foregroundStyle(.secondary) }
+                practiceResult(result)
             } else if model.practiceFeedback.phase == .idle && model.practiceComplete {
                 Text(L10n.text("practice.previous")).foregroundStyle(.secondary)
             }
@@ -250,6 +248,55 @@ struct SettingsView: View {
             else if !model.modelsReady { Label(model.downloading ? L10n.text("practice.waitForModels") : L10n.text("practice.modelsFirst"), systemImage: "hourglass").foregroundStyle(.secondary) }
         }
     }
+    private func practiceResult(_ result: DictationResult) -> some View {
+        let feedback = model.practiceFeedback
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(L10n.text(result.isComplete ? "practice.raw" : "practice.partialText")).fontWeight(.semibold)
+                Spacer()
+                if !feedback.succeeded { Button(L10n.text("common.copy")) { model.copyPracticeResult() } }
+            }
+            practiceText(result.original.isEmpty ? L10n.text("practice.noRaw") : result.original)
+            if feedback.succeeded {
+                Divider()
+                HStack {
+                    Text(L10n.text("practice.output")).fontWeight(.semibold)
+                    Spacer()
+                    Button(L10n.text("common.copy")) { model.copyPracticeResult() }
+                }
+                practiceText(result.text)
+                if result.usedFallback {
+                    Label(L10n.text("practice.fallback"), systemImage: "info.circle").foregroundStyle(.secondary)
+                } else if feedback.style == .original {
+                    Text(L10n.text("practice.noFormatting")).foregroundStyle(.secondary)
+                } else if !result.original.isEmpty {
+                    Text(L10n.text(result.original == result.text ? "practice.same" : "practice.changed"))
+                        .foregroundStyle(.secondary)
+                }
+                Divider()
+                Text(L10n.text("practice.insertion")).fontWeight(.semibold)
+                if let check = feedback.fieldCheck {
+                    if !check.observed.isEmpty { practiceText(check.observed) }
+                    Label(L10n.text(check.matches ? "practice.matches" : "practice.differs"),
+                          systemImage: check.matches ? "checkmark.circle" : "exclamationmark.triangle")
+                        .foregroundStyle(check.matches ? Color.green : Color.primary)
+                }
+                Text(L10n.text("practice.scope")).foregroundStyle(.secondary)
+                Button(L10n.text(feedback.fieldCheck == nil ? "practice.insert" : "practice.repeatInsertion")) {
+                    model.practiceFeedback.checkInsertion(for: result.id)
+                }
+            } else {
+                Text(L10n.text("practice.incomplete")).foregroundStyle(.secondary)
+            }
+        }
+        .padding(14).background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func practiceText(_ value: String) -> some View {
+        Text(verbatim: value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private let languages = ["de", "en", "bg", "da", "et", "fi", "fr", "el", "it", "hr", "lv", "lt", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "es", "sv", "cs", "uk", "hu"]
     private func languageName(_ code: String) -> String { L10n.wordsLocale.localizedString(forLanguageCode: code)?.localizedCapitalized ?? code }
     private func flag(_ code: String) -> String { ["de":"🇩🇪", "en":"🇬🇧", "bg":"🇧🇬", "da":"🇩🇰", "et":"🇪🇪", "fi":"🇫🇮", "fr":"🇫🇷", "el":"🇬🇷", "it":"🇮🇹", "hr":"🇭🇷", "lv":"🇱🇻", "lt":"🇱🇹", "mt":"🇲🇹", "nl":"🇳🇱", "pl":"🇵🇱", "pt":"🇵🇹", "ro":"🇷🇴", "ru":"🇷🇺", "sk":"🇸🇰", "sl":"🇸🇮", "es":"🇪🇸", "sv":"🇸🇪", "cs":"🇨🇿", "uk":"🇺🇦", "hu":"🇭🇺"][code] ?? "🌐" }
