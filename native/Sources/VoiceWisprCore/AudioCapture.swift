@@ -7,24 +7,26 @@ public struct AudioChunk: Sendable, Equatable {
     public init(samples: [Float], startSample: Int) { self.samples = samples; self.startSample = startSample }
 }
 
-/// Audio is held only in memory, at most twenty minutes of normalized mono PCM.
+/// In-memory mono PCM. Dictation remains capped at 20 minutes. Only explicit meetings use the longer limit.
 public final class AudioCaptureBuffer: @unchecked Sendable {
     public let sampleRate = 16_000
     public static let maximumSamples = 16_000 * 20 * 60
     private var storage: [Float] = []
     private let lock = NSLock()
     private var finished = false
-    public init() {}
+    let limit: Int
+    public convenience init() { self.init(limit: Self.maximumSamples) }
+    init(limit: Int) { self.limit = min(max(1, limit), MeetingTranscription.maximumDuration * 16_000) }
     @discardableResult public func append(_ samples: [Float]) -> AudioChunk {
         lock.lock(); defer { lock.unlock() }
         let start = storage.count
         guard !finished else { return .init(samples: [], startSample: start) }
-        let accepted = Array(samples.prefix(max(0, Self.maximumSamples - storage.count)))
+        let accepted = Array(samples.prefix(max(0, limit - storage.count)))
         storage.append(contentsOf: accepted)
-        if storage.count == Self.maximumSamples { finished = true }
+        if storage.count == limit { finished = true }
         return .init(samples: accepted, startSample: start)
     }
-    public func snapshot(from start: Int = 0) -> [Float] { lock.lock(); defer { lock.unlock() }; return Array(storage.dropFirst(max(0, start))) }
+    public func snapshot(from start: Int = 0) -> [Float] { lock.lock(); defer { lock.unlock() }; return start <= 0 ? storage : Array(storage.dropFirst(start)) }
     public var count: Int { lock.lock(); defer { lock.unlock() }; return storage.count }
     public var isFinished: Bool { lock.lock(); defer { lock.unlock() }; return finished }
     @discardableResult public func finish(onlyIfEmpty: Bool = false) -> Bool {
@@ -50,20 +52,24 @@ public final class AudioCapture: @unchecked Sendable {
     private let sessionQueue = DispatchQueue(label: "com.mediapublishing.voice.audio.session")
     private let lock = NSLock()
     private let driver: any AudioCaptureDriving
+    private let sampleLimit: Int
     private let startupTimeout: TimeInterval
     private let microphoneAuthorized: @Sendable () -> Bool
     private var activeBuffer: AudioCaptureBuffer?
     public convenience init() { self.init(driver: AVAudioCaptureDriver()) }
-    init(driver: any AudioCaptureDriving, startupTimeout: TimeInterval = 5,
+    public static func meeting() -> AudioCapture {
+        AudioCapture(driver: AVAudioCaptureDriver(), sampleLimit: MeetingTranscription.maximumDuration * 16_000)
+    }
+    init(driver: any AudioCaptureDriving, sampleLimit: Int = AudioCaptureBuffer.maximumSamples, startupTimeout: TimeInterval = 5,
          microphoneAuthorized: @escaping @Sendable () -> Bool = { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }) {
-        self.driver = driver; self.startupTimeout = startupTimeout; self.microphoneAuthorized = microphoneAuthorized
+        self.driver = driver; self.sampleLimit = sampleLimit; self.startupTimeout = startupTimeout; self.microphoneAuthorized = microphoneAuthorized
     }
     public var isRunning: Bool { lock.lock(); defer { lock.unlock() }; return activeBuffer != nil }
     public func start(onSamples: @escaping SamplesHandler, onLevel: @escaping LevelHandler, onError: @escaping ErrorHandler, onCompletion: (@Sendable () -> Void)? = nil) throws {
         guard microphoneAuthorized() else { throw VoiceError.message("Mikrofonzugriff fehlt") }
         lock.lock(); defer { lock.unlock() }
         guard activeBuffer == nil else { throw VoiceError.message("Audioaufnahme läuft bereits") }
-        let buffer = AudioCaptureBuffer(); activeBuffer = buffer
+        let buffer = AudioCaptureBuffer(limit: sampleLimit); activeBuffer = buffer
         // Enqueue while holding only the short state lock, preserving start/stop order.
         sessionQueue.async { [self] in
             guard !buffer.isFinished else { return }
@@ -150,7 +156,12 @@ private final class AVAudioCaptureDriver: AudioCaptureDriving, @unchecked Sendab
             guard !sessionBuffer.isFinished else { return }
             let samples: [Float]
             do { samples = try converter.samples(from: pcm) }
-            catch { onError(error); return }
+            catch {
+                if sessionBuffer.limit > AudioCaptureBuffer.maximumSamples,
+                   sessionBuffer.count > 0, let onCompletion { onCompletion() }
+                else { onError(error) }
+                return
+            }
             let chunk = sessionBuffer.append(samples)
             guard !chunk.samples.isEmpty else { return }
             let rms = sqrt(chunk.samples.reduce(Float(0)) { $0 + $1 * $1 } / Float(chunk.samples.count))

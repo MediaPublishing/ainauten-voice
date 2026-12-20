@@ -4,14 +4,14 @@ import UniformTypeIdentifiers
 import VoiceWisprCore
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case overview = "Übersicht", audioFile = "Audiodatei", history = "Verlauf", statistics = "Statistik"
+    case overview = "Übersicht", meetings = "Meetings", audioFile = "Audiodatei", history = "Verlauf", statistics = "Statistik"
     case setup = "Einrichtung", dictation = "Diktieren", formatting = "Text & Stil", dictionary = "Wörterbuch", migration = "Wispr Flow", privacy = "Datenschutz", updates = "Updates", beta = "Beta", help = "Hilfe"
     var id: String { rawValue }
     var title: String { L10n.text("navigation.\(previewKey)") }
-    private var previewKey: String { switch self { case .overview: "overview"; case .audioFile: "audioFile"; case .history: "history"; case .statistics: "statistics"; case .setup: "setup"; case .dictation: "dictation"; case .formatting: "formatting"; case .dictionary: "dictionary"; case .migration: "migration"; case .privacy: "privacy"; case .updates: "updates"; case .beta: "beta"; case .help: "help" } }
-    var icon: String { switch self { case .overview: "waveform"; case .audioFile: "waveform.badge.magnifyingglass"; case .history: "clock.arrow.circlepath"; case .statistics: "chart.bar.xaxis"; case .setup: "checklist"; case .dictation: "keyboard"; case .formatting: "text.alignleft"; case .dictionary: "character.book.closed"; case .migration: "arrow.left.arrow.right"; case .privacy: "lock"; case .updates: "arrow.triangle.2.circlepath"; case .beta: "flask"; case .help: "questionmark.circle" } }
-    var isMain: Bool { [.overview, .audioFile, .history, .statistics, .dictionary, .formatting].contains(self) }
-    var previewName: String { switch self { case .overview: "overview"; case .history: "history"; case .statistics: "statistics"; case .dictionary: "dictionary"; case .updates: "updates"; case .beta: "beta"; case .help: "help"; default: "" } }
+    private var previewKey: String { switch self { case .overview: "overview"; case .meetings: "meetings"; case .audioFile: "audioFile"; case .history: "history"; case .statistics: "statistics"; case .setup: "setup"; case .dictation: "dictation"; case .formatting: "formatting"; case .dictionary: "dictionary"; case .migration: "migration"; case .privacy: "privacy"; case .updates: "updates"; case .beta: "beta"; case .help: "help" } }
+    var icon: String { switch self { case .overview: "waveform"; case .meetings: "person.2.wave.2"; case .audioFile: "waveform.badge.magnifyingglass"; case .history: "clock.arrow.circlepath"; case .statistics: "chart.bar.xaxis"; case .setup: "checklist"; case .dictation: "keyboard"; case .formatting: "text.alignleft"; case .dictionary: "character.book.closed"; case .migration: "arrow.left.arrow.right"; case .privacy: "lock"; case .updates: "arrow.triangle.2.circlepath"; case .beta: "flask"; case .help: "questionmark.circle" } }
+    var isMain: Bool { [.overview, .meetings, .audioFile, .history, .statistics, .dictionary, .formatting].contains(self) }
+    var previewName: String { switch self { case .overview: "overview"; case .meetings: "meetings"; case .history: "history"; case .statistics: "statistics"; case .dictionary: "dictionary"; case .updates: "updates"; case .beta: "beta"; case .help: "help"; default: "" } }
 }
 
 /// Models come first so the large download runs while the user completes the
@@ -77,7 +77,7 @@ struct SettingsView: View {
                 HStack(spacing: 10) { Image(systemName: "waveform").font(.system(size: 22, weight: .medium)); Text("AInauten Voice").font(.system(size: 17, weight: .semibold)) }.padding(.bottom, 28).padding(.top, 12)
                 ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                ForEach([SettingsSection.overview, .audioFile, .history, .statistics, .dictionary, .formatting, .help] + (settingsExpanded ? [.dictation, .setup, .migration, .privacy, .updates, .beta] : [])) { item in
+                ForEach([SettingsSection.overview, .meetings, .audioFile, .history, .statistics, .dictionary, .formatting, .help] + (settingsExpanded ? [.dictation, .setup, .migration, .privacy, .updates, .beta] : [])) { item in
                     Button { section = item; focusedSection = item } label: {
                         Label(item.title, systemImage: item.icon).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 9).padding(.horizontal, 10)
                             .background(section == item ? Color.accentColor.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 7))
@@ -107,6 +107,12 @@ struct SettingsView: View {
                 HStack(alignment: .center) {
                     Text(section.title).font(.system(size: 28, weight: .bold))
                     Spacer()
+                    if section != .meetings && model.meeting.busy {
+                        Button { section = .meetings } label: {
+                            Label(model.meeting.status, systemImage: model.meeting.recording ? "record.circle.fill" : "waveform")
+                                .lineLimit(1).foregroundStyle(model.meeting.recording ? Color.red : Color.accentColor)
+                        }
+                    }
                     Button { showReport = true } label: {
                         Image(systemName: "doc.text.magnifyingglass").font(.system(size: 16))
                             .frame(width: 28, height: 28).contentShape(Rectangle())
@@ -129,6 +135,7 @@ struct SettingsView: View {
                         }
                         switch section {
                         case .overview: DashboardView(model: model, availableWidth: geometry.size.width - 252)
+                        case .meetings: MeetingView(model: model, session: model.meeting)
                         case .audioFile: AudioFileView(model: model)
                         case .history: HistoryView(model: model)
                         case .statistics: StatisticsView(model: model)
@@ -232,7 +239,7 @@ struct SettingsView: View {
             HStack {
                 Button(model.practiceAudioSource != nil ? (model.practiceFeedback.phase == .recording ? L10n.text("practice.processAudio") : L10n.text("practice.startAudio")) : model.practiceFeedback.phase == .recording ? L10n.text("practice.stop") : model.practiceFeedback.phase == .idle ? L10n.text("practice.start") : L10n.text("practice.again")) {
                     if model.practiceFeedback.phase == .recording { model.stop() } else { model.startPractice() }
-                }.buttonStyle(.borderedProminent).disabled(!model.modelsReady || !model.microphoneGranted || model.state == .processing || (model.state == .recording && !model.practiceFeedback.isActive))
+                }.buttonStyle(.borderedProminent).disabled(model.audioFileBusy || !model.modelsReady || !model.microphoneGranted || model.state == .processing || (model.state == .recording && !model.practiceFeedback.isActive))
                 if model.practiceFeedback.isActive { Button(L10n.text("common.cancel")) { model.cancel() }.keyboardShortcut(.cancelAction) }
             }
             if !model.practiceFeedback.message.isEmpty {
@@ -559,7 +566,7 @@ struct SettingsView: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Button(L10n.text("import.csv")) { model.importDictionaryCSV() }.disabled(model.isUIPreview)
-            if model.canUndoImport { Button(L10n.text("import.undo")) { model.undoImport() } }
+            if model.canUndoImport { Button(L10n.text("import.undo")) { model.undoImport() }.disabled(model.meeting.busy) }
             if !model.importReceipt.isEmpty && !model.importFailed && section == .migration {
                 Button(model.document.settings.onboardingComplete ? L10n.text("setup.toDictation") : L10n.text("setup.resume")) {
                     section = model.document.settings.onboardingComplete ? .dictation : .setup
@@ -604,7 +611,7 @@ struct SettingsView: View {
             Text(L10n.text("switch.title")).font(.system(size: 19, weight: .semibold))
             if model.wisprInstalled || model.wisprRunning {
                 Text(L10n.text("switch.help")).foregroundStyle(.secondary)
-                Button(model.switchingWispr ? L10n.text("switch.quitting") : L10n.text("switch.action")) { model.switchFromWispr() }.disabled(model.switchingWispr)
+                Button(model.switchingWispr ? L10n.text("switch.quitting") : L10n.text("switch.action")) { model.switchFromWispr() }.disabled(model.switchingWispr || model.meeting.busy)
                 if !model.switchReceipt.isEmpty { Text(model.switchReceipt).textSelection(.enabled).foregroundStyle(.secondary) }
                 Label(model.wisprRunning ? L10n.text("switch.running") : L10n.text("switch.stopped"), systemImage: model.wisprRunning ? "exclamationmark.circle" : "checkmark.circle")
             } else {
