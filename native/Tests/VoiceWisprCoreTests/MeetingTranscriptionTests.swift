@@ -97,6 +97,36 @@ final class MeetingTranscriptionTests: XCTestCase {
         XCTAssertEqual(lengths, [48 * 16_000, 8 * 16_000])
     }
 
+    func testContinuousSpeechRetainsOmittedContextBeforeSharedWord() async throws {
+        let speech = MeetingSpeechFixture([
+            [.init(text: "dem", start: 44.8, end: 44.96),
+             .init(text: "roten", start: 44.96, end: 45.36),
+             .init(text: "Leuchtturm.", start: 45.36, end: 46.32),
+             .init(text: "Am", start: 46.32, end: 46.48)],
+            [.init(text: "Am", start: 4.32, end: 4.48),
+             .init(text: "Abend.", start: 4.48, end: 4.9)]
+        ])
+        let result = try await MeetingTranscription.transcribe(
+            samples: [Float](repeating: 0.1, count: 50 * 16_000), source: .file,
+            using: speech, languages: ["de"], progress: { _ in })
+        XCTAssertEqual(result.map(\.text).joined(separator: " "), "dem roten Leuchtturm. Am Abend.")
+    }
+
+    func testContextRequiresSharedAcousticWordAndNoConflictingReading() async throws {
+        for (start, word) in [(4.7, "Am"), (4.32, "Im"), (3.1, "Am")] {
+            let speech = MeetingSpeechFixture([
+                [.init(text: "Start", start: 44.5, end: 44.9),
+                 .init(text: "unsicher", start: 45.0, end: 45.9),
+                 .init(text: "Am", start: 46.32, end: 46.48)],
+                [.init(text: word, start: start, end: start + 0.16)]
+            ])
+            let result = try await MeetingTranscription.transcribe(
+                samples: [Float](repeating: 0.1, count: 50 * 16_000), source: .app,
+                using: speech, languages: ["de"], progress: { _ in })
+            XCTAssertEqual(result.map(\.text).joined(separator: " "), "Start " + word)
+        }
+    }
+
     func testCancellationStopsBeforeNextChunk() async throws {
         let speech = MeetingSpeechFixture([[.init(text: "Probe", start: 0.1, end: 0.4)]])
         let job = Task {

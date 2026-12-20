@@ -75,6 +75,7 @@ public enum MeetingTranscription {
                     })
                 let selection = try ProcessingPipeline.selectSeamWords(
                     segment: segment, bounds: block.commit, requiresTimings: true, previous: previous)
+                words += omittedPrefix(previous, decoded: segment.words, selected: selection.words)
                 words += selection.words
                 previous = selection.window
             } else {
@@ -86,6 +87,24 @@ public enum MeetingTranscription {
         let result = paragraphs(words, source: source)
         guard !result.isEmpty else { throw Failure.noSpeech }
         return result
+    }
+
+    // A decoder can skip the entire start of a window in continuous speech.
+    // Recover only the uncommitted prefix before a shared, time-overlapping
+    // first word. Never blend two competing readings of the same audio.
+    private static func omittedPrefix(_ previous: [ProcessingPipeline.SeamWord],
+                                      decoded: [TranscriptWord], selected: [TranscriptWord]) -> [TranscriptWord] {
+        guard let first = decoded.first, let kept = selected.first,
+              first.start == kept.start, first.end == kept.end, first.text == kept.text else { return [] }
+        let pending = previous.drop(while: { $0.committed })
+        let token = first.text.lowercased().trimmingCharacters(in: .punctuationCharacters)
+        guard !token.isEmpty, let anchor = pending.firstIndex(where: {
+            !$0.committed && min($0.word.end, first.end) > max($0.word.start, first.start) &&
+                $0.word.text.lowercased().trimmingCharacters(in: .punctuationCharacters) == token
+        }) else { return [] }
+        let prefix = pending[..<anchor]
+        guard prefix.allSatisfy({ !$0.committed && $0.word.end <= first.start + 0.001 }) else { return [] }
+        return prefix.map(\.word)
     }
 
     // Only trim quiet edges, never remove pauses from the timeline. Keep a half
