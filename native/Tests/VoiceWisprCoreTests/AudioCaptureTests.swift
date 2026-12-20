@@ -41,6 +41,19 @@ private final class CaptureTestDriver: AudioCaptureDriving, @unchecked Sendable 
 }
 
 final class AudioCaptureTests: XCTestCase {
+    func testMeetingLimitDoesNotExtendOrdinaryDictation() {
+        XCTAssertEqual(AudioCaptureBuffer().limit, 20 * 60 * 16_000)
+        XCTAssertEqual(AudioCaptureBuffer(limit: Int.max).limit, 90 * 60 * 16_000)
+        let buffer = AudioCaptureBuffer(limit: 3)
+        buffer.append([1, 2])
+        let early = buffer.snapshot()
+        XCTAssertEqual(buffer.append([3, 4]).samples, [3])
+        XCTAssertTrue(buffer.isFinished)
+        XCTAssertTrue(buffer.append([5]).samples.isEmpty)
+        XCTAssertEqual(early, [1, 2])
+        XCTAssertEqual(buffer.snapshot(), [1, 2, 3])
+    }
+
     func testConversionFollowsDeliveredFormatAcrossDeviceRateChanges() throws {
         let converter = AudioCaptureConverter()
         for (rate, channels) in [(48_000.0, 1), (44_100.0, 1), (48_000.0, 2), (16_000.0, 1), (44_100.0, 1), (48_000.0, 1)] {

@@ -6,6 +6,8 @@ Diese Fassung wird mit der App ausgeliefert. Sie enthält keine Diktate, Namen o
 
 ## Was geprüft wurde
 
+- Meetings mit synthetischer deutscher Audiodatei und beiden lokalen Sprachprofilen. Zeitmarken, mögliche Aufgaben und Beschlüsse, getrennte Tonspuren, Abbruch und fehlende Freigaben wurden mit Testdaten geprüft. Die App-Tonspur wurde dabei simuliert.
+
 - Kompatibles Einfügen in isolierte Rich-Text-Editoren ohne direkte Accessibility-Textsetter, vollständiges Lesen bei verkürztem AXValue und drei Einfügungen in Reihenfolge. Schreibgeschützte, deaktivierte und sichere Browserfelder sowie Feldwechsel werden weiterhin abgewiesen.
 - Nicht eingefügter Text bleibt im Ergebnisfenster sichtbar. Der Hinweis zum manuellen Einfügen ist direkt sichtbar. Word-spezifisches Live-Verhalten bleibt unbestätigt, da Word auf dem Referenzgerät nicht installiert war.
 
@@ -32,6 +34,8 @@ Diese Fassung wird mit der App ausgeliefert. Sie enthält keine Diktate, Namen o
   - Fehlerberichte, nur nach deiner Zustimmung.
 
 ## Offene Grenzen
+
+- Meetings unterscheiden Tonquellen. Eine Quelle kann mehrere Personen oder Browser-Tabs enthalten. Die Zeitmarken sind Näherungen. Bitte prüfe die markierten Sätze am Transkript. Die Mitschrift bleibt bis zum Verwerfen oder Beenden im Speicher. Kopieren überträgt sie in die Systemzwischenablage. Speichere vertrauliche Protokolle in einem geeigneten lokalen Ordner.
 
 - Keine vollständige praktische Abnahme für alle Mikrofone, Apps, langen Aufnahmen und macOS-Versionen.
 - macOS 14 ist das Build-Ziel, getestet wurde bisher auf neueren Versionen.

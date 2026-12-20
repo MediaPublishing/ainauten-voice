@@ -26,9 +26,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.26</string>
+	<string>0.1.27</string>
 	<key>CFBundleVersion</key>
-	<string>33</string>
+	<string>34</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
@@ -38,7 +38,9 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>AInauten Voice nimmt deine Stimme nur während eines gestarteten Diktats auf. Audio wird lokal verarbeitet und nicht dauerhaft gespeichert.</string>
+	<string>AInauten Voice nutzt das Mikrofon nur für Diktate und Meetings, die du selbst startest. Das Audio wird lokal verarbeitet und nicht dauerhaft gespeichert.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>AInauten Voice nimmt für dein Meeting den Ton der ausgewählten App auf. Bei Browsern können weitere Tabs zu hören sein. Das Audio bleibt auf deinem Mac.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>SUAllowsAutomaticUpdates</key>

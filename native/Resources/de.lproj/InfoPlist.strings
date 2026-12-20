@@ -1,2 +1,3 @@
-"NSMicrophoneUsageDescription" = "AInauten Voice nimmt deine Stimme nur während eines gestarteten Diktats auf. Audio wird lokal verarbeitet und nicht dauerhaft gespeichert.";
+"NSMicrophoneUsageDescription" = "AInauten Voice nutzt das Mikrofon nur für Diktate und Meetings, die du selbst startest. Das Audio wird lokal verarbeitet und nicht dauerhaft gespeichert.";
+"NSAudioCaptureUsageDescription" = "AInauten Voice nimmt für dein Meeting den Ton der ausgewählten App auf. Bei Browsern können weitere Tabs zu hören sein. Das Audio bleibt auf deinem Mac.";
 "NSCameraUsageDescription" = "Die optionale Lippenlesen-Beta nutzt deine Kamera nur während einer bewusst gestarteten Aufnahme. Bilder werden lokal verarbeitet und nicht dauerhaft gespeichert.";

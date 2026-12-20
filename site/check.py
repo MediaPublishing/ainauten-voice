@@ -60,7 +60,12 @@ for ref in page.refs:
             assert (source.parent / 'native/Resources/InstallerGuide/installation.html').is_file(), ref
             continue
         assert (root / path[1:]).is_file() or (root / path[1:] / 'index.html').is_file() or path in redirects, ref
-assert f'AInauten-Voice-{version}-arm64.dmg' in text
+installers = [ref for ref in page.refs if urlsplit(ref).path.endswith('.dmg')]
+assert installers and set(installers) == {f'/downloads/AInauten-Voice-{version}-arm64.dmg'}, 'Stale installer link'
+assert '#meetings' in page.refs and '#meeting-privacy' in page.refs
+meeting = text.split('id="meetings"', 1)[1].split('</section>', 1)[0]
+for term in ['90 Minuten', 'macOS 14.2', 'Erlaubnis', 'Tabs mit Ton', 'Markdown', 'Beispieldaten']:
+    assert term in meeting, f'Missing meeting guidance: {term}'
 assert f'Beta {version}' in text
 for term in ['Beispieldaten', 'Apple-signiert und notarisiert', 'Audio bleibt', 'Mikrofon', 'Bedienungshilfen', 'Apple Silicon', 'SHA256SUMS.txt', 'aria-selected', 'Impressum', 'Datenschutz']:
     assert term in text, term

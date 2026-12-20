@@ -274,7 +274,22 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
     var swissStatus: String { swissStatusMessage.text }
     var swissEnabled: Bool { document.settings.usesSwissGerman }
     var canChangeSpeechProfile: Bool { !audioFileBusy && !loading && !preparing && !downloading && sessionID == nil && !hasQueuedWork && !lipPreparing && !lipSession && !quitting }
-    @Published private(set) var audioFileBusy = false
+    @Published private var fileQueueBusy = false
+    let meeting = MeetingSession()
+    var audioFileBusy: Bool { fileQueueBusy || meeting.busy }
+    var meetingAvailable: Bool {
+        canChangeSpeechProfile && !importing && !swissDownloading && !switchingWispr &&
+        !shortcutCapture && !updates.installingUpdate && (swissEnabled ? swissReady : baseModelsReady)
+    }
+    func startMeeting(file: URL? = nil, source: MeetingAudioSource? = nil, consent: Bool = false) {
+        guard meetingAvailable, !previewMode else { return }
+        if file == nil {
+            guard consent, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { refreshPermissions(); return }
+        }
+        let route = DictationProcessingRoute(settings: document.settings, style: .original)
+        let recognizer: any SpeechTranscribing & SpeechSessionReconciling = route.usesSwissGerman ? swissSpeech : speech
+        meeting.begin(file: file, source: source, consent: consent, speech: recognizer, languages: route.languages)
+    }
     @Published private(set) var audioFileJobs: [AudioFileJob] = []
     @Published private(set) var audioFileResults: [AudioFileHistoryEntry] = []
     @Published private(set) var audioFileMessage: LocalizedMessage?
@@ -283,7 +298,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
 
     @discardableResult
     func enqueueAudioFiles(_ urls: [URL]) -> Bool {
-        guard sessionID == nil, !hasQueuedWork else {
+        guard !meeting.busy, sessionID == nil, !hasQueuedWork else {
             audioFileMessage = .key("audioFile.waitForDictation", [])
             return false
         }
@@ -325,7 +340,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
 
     private func startAudioFileQueue() {
         guard !quitting, let job = audioFileJobs.first(where: { $0.state == .queued }) else {
-            audioFileBusy = false
+            fileQueueBusy = false
             audioFileTask = nil
             updateHotkey()
             return
@@ -333,7 +348,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         let route = DictationProcessingRoute(settings: document.settings, style: .original)
         let recognizer: any SpeechTranscribing & SpeechSessionReconciling = route.usesSwissGerman ? swissSpeech : speech
         let historyAtStart = historyEnabled
-        audioFileBusy = true
+        fileQueueBusy = true
         setAudioFileState(job.id, .reading)
         updateHotkey()
         audioFileTask = Task { [weak self] in
@@ -518,7 +533,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         #endif
     }
     // A failed cached preview must not lock the user out of a fresh transactional import.
-    var canImportWispr: Bool { !previewMode && !loading && importPreviewLoaded && !importRefreshing && !importing }
+    var canImportWispr: Bool { !meeting.busy && !previewMode && !loading && importPreviewLoaded && !importRefreshing && !importing }
     var acceptsDictationGesture: Bool {
         state == .ready || state == .recording || state == .success || (state == .processing && hasQueuedWork && sessionID == nil) || (state == .error && sessionID == nil)
     }
@@ -553,6 +568,10 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
 
     func launch(preview: String? = nil) {
         previewMode = preview != nil
+        meeting.phaseChanged = { [weak self] in
+            self?.objectWillChange.send()
+            self?.updateHotkey()
+        }
         pill = PillWindow(model: self)
         #if DEBUG
         // Opt-in, content-free AppKit readback. Computer Use can reopen an app
@@ -582,7 +601,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         updates.busy = { [weak self] in
             guard let self else { return true }
             return UpdatePolicy.busy(recording: self.state == .recording,
-                processing: self.state == .processing || self.hasQueuedWork || self.audioFileBusy,
+                processing: self.state == .processing || self.hasQueuedWork || self.audioFileBusy || self.meeting.unsaved,
                 setup: self.loading || self.downloading || self.swissDownloading || self.preparing || self.importing || self.switchingWispr || self.lipPreparing || self.lipInstalling || !self.document.settings.onboardingComplete)
         }
         if !previewMode { updates.start() }
@@ -595,7 +614,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         if let preview {
             updateActivationPolicy()
             #if DEBUG
-            if ["overview", "history", "statistics", "dictionary", "updates", "beta", "help"].contains(preview) {
+            if ["overview", "meetings", "history", "statistics", "dictionary", "updates", "beta", "help"].contains(preview) {
                 loadHistoryPreview(empty: CommandLine.arguments.contains("--preview-empty"))
                 document.settings.onboardingComplete = true; modelsReady = true; baseModelsReady = true; microphoneGranted = true; accessibilityGranted = true
                 if preview == "beta", let swissPreview = CommandLine.arguments.first(where: { $0.hasPrefix("--preview-swiss=") })?.split(separator: "=").last {
@@ -802,7 +821,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         if statusItem == nil { statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength) }
         statusSymbol = ""
         let menu = NSMenu()
-        for (title, selector) in [(L10n.text("menu.open"), #selector(openOverview)), (L10n.text("menu.history"), #selector(openHistory)), (L10n.text("navigation.dictionary"), #selector(openDictionary)), (L10n.text("menu.results"), #selector(openResults)), (L10n.text("menu.shortcutsEnabled"), #selector(togglePause)), (L10n.text("menu.returnToWispr"), #selector(returnToWispr)), (L10n.text("menu.quitShort"), #selector(quit))] {
+        for (title, selector) in [(L10n.text("menu.open"), #selector(openOverview)), (L10n.text("navigation.meetings"), #selector(openMeetings)), (L10n.text("menu.history"), #selector(openHistory)), (L10n.text("navigation.dictionary"), #selector(openDictionary)), (L10n.text("menu.results"), #selector(openResults)), (L10n.text("menu.shortcutsEnabled"), #selector(togglePause)), (L10n.text("menu.returnToWispr"), #selector(returnToWispr)), (L10n.text("menu.quitShort"), #selector(quit))] {
             let item = NSMenuItem(title: title, action: selector, keyEquivalent: ""); item.target = self; menu.addItem(item)
             if selector == #selector(togglePause) { pauseMenuItem = item }
             if selector == #selector(returnToWispr) { wisprMenuItem = item }
@@ -815,8 +834,9 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         let paused = document.settings.paused
         pauseMenuItem?.state = paused ? .off : .on
         wisprMenuItem?.isHidden = !wisprInstalled
-        let symbol = state == .loading || audioFileBusy ? "hourglass" : paused ? "mic.slash" : "waveform"
-        let menuStatus = audioFileBusy ? L10n.text("audioFile.dictationPaused") : status
+        wisprMenuItem?.isEnabled = !meeting.busy
+        let symbol = meeting.recording ? "record.circle.fill" : state == .loading || audioFileBusy ? "hourglass" : paused ? "mic.slash" : "waveform"
+        let menuStatus = meeting.busy ? meeting.status : audioFileBusy ? L10n.text("audioFile.dictationPaused") : status
         statusItem?.button?.toolTip = menuStatus
         statusItem?.button?.setAccessibilityLabel(menuStatus)
         if statusSymbol != symbol {
@@ -836,6 +856,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         updates.check()
     }
     @objc private func openOverview() { navigate(to: document.settings.onboardingComplete ? .overview : .setup) }
+    @objc private func openMeetings() { navigate(to: .meetings) }
     @objc private func openHistory() { navigate(to: .history) }
     @objc private func openDictionary() { navigate(to: .dictionary); refreshHistory() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -855,6 +876,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         if wasPaused { document.settings.paused = false }
     }
     @objc private func returnToWispr() {
+        meeting.stopCapture()
         document.settings.paused = true; cancel()
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: WisprSwitch.bundleID) { NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
     }
@@ -862,10 +884,10 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if shutdownComplete { return .terminateNow }
         // Sparkle's deferral delegate is not called for every installation path.
-        if (hasQueuedWork || audioFileBusy) && !updates.installingUpdate && !quitting {
+        if (hasQueuedWork || audioFileBusy || meeting.unsaved) && !updates.installingUpdate && !quitting {
             let alert = NSAlert()
-            alert.messageText = L10n.text(audioFileBusy ? "audioFile.quitTitle" : "dictation.queue.quitTitle")
-            alert.informativeText = L10n.text(audioFileBusy ? "audioFile.quitHelp" : "dictation.queue.quitHelp")
+            alert.messageText = L10n.text(meeting.busy || meeting.unsaved ? "meeting.quitTitle" : audioFileBusy ? "audioFile.quitTitle" : "dictation.queue.quitTitle")
+            alert.informativeText = L10n.text(meeting.busy || meeting.unsaved ? "meeting.quitHelp" : audioFileBusy ? "audioFile.quitHelp" : "dictation.queue.quitHelp")
             alert.addButton(withTitle: L10n.text("dictation.queue.keepWorking"))
             alert.addButton(withTitle: L10n.text("dictation.queue.discardQuit"))
             if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
@@ -874,9 +896,10 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         if updates.installingUpdate && updates.busy() { return .terminateCancel }
         if !quitting {
             audioFileTask?.cancel()
+            meeting.cancel()
             quitting = true; cancel(); downloadTask?.cancel(); swissDownloadTask?.cancel(); speechPreparationID = UUID(); swissDownloadID = UUID(); refreshClock?.invalidate(); lipPreparation?.cancel()
             let pendingSave = saveTask, pendingHistory = historyWriteTask, pendingAudio = audioFileTask
-            Task { await pendingAudio?.value; await lipRuntime.cancel(); await lipInstaller.cancel(); await pendingSave?.value; await pendingHistory?.value; await formatter.shutdown(); await mediaPlayback.finishPendingCommands(); shutdownComplete = true; sender.reply(toApplicationShouldTerminate: true) }
+            Task { await meeting.waitForShutdown(); await pendingAudio?.value; await lipRuntime.cancel(); await lipInstaller.cancel(); await pendingSave?.value; await pendingHistory?.value; await formatter.shutdown(); await mediaPlayback.finishPendingCommands(); shutdownComplete = true; sender.reply(toApplicationShouldTerminate: true) }
         }
         return .terminateLater
     }
@@ -884,6 +907,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         let mic = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         let accessibility = AXIsProcessTrusted()
         let wispr = !NSRunningApplication.runningApplications(withBundleIdentifier: WisprSwitch.bundleID).isEmpty
+        if !mic { meeting.microphoneAccessLost() }
         if microphoneGranted != mic { microphoneGranted = mic }
         if accessibilityGranted != accessibility { accessibilityGranted = accessibility }
         let cameraAccess = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
@@ -1074,6 +1098,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         }
     }
     func undoImport() {
+        guard !meeting.busy else { return }
         Task { do { saveTask?.cancel(); try await store.undoWisprImport(); canUndoImport = false; loading = true; document = try await store.load(); loading = false; importFailed = false; importReceipt = "Der Stand vor dem letzten Wispr-Import wurde wiederhergestellt."; updateHotkey() } catch { loading = false; errorMessage = error.localizedDescription } }
     }
     func switchFromWispr() {
@@ -1314,6 +1339,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
     /// Sleep must not silently drop what was already said. Finish the recording,
     /// keep processing, and show the text instead of pasting after wake.
     private func prepareForSleep() {
+        meeting.stopCapture()
         mediaPlayback.discard()
         if hasQueuedWork {
             dictationQueue.suppressAutomaticDelivery()
@@ -1405,6 +1431,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
     }
     var pillActionLabel: String {
+        if meeting.busy { return meeting.status }
         if audioFileBusy { return L10n.text("audioFile.dictationPaused") }
         #if DEBUG
         if previewMode, CommandLine.arguments.contains("--test-delivery") { return L10n.text("pill.action.testDelivery") }
@@ -1413,7 +1440,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         return state == .ready ? L10n.text("pill.action.start", document.settings.shortcut.spokenLabel) : state == .error ? L10n.text("pill.action.check") : state == .paused ? L10n.text("pill.action.enable") : L10n.text("pill.action.open", status)
     }
     func openFromPill() {
-        if audioFileBusy { navigate(to: .audioFile); return }
+        if audioFileBusy { navigate(to: meeting.busy ? .meetings : .audioFile); return }
         #if DEBUG
         if previewMode, CommandLine.arguments.contains("--test-delivery") { pasteLastResult(); return }
         #endif
@@ -1707,6 +1734,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
     #endif
     func windowWillClose(_ notification: Notification) {
         if let window = notification.object as? NSWindow, window === settingsWindow {
+            meeting.stopCapture()
             settingsOpen = false; updatePillVisibility(); return
         }
         guard let window = notification.object as? NSWindow, window === recoveryWindow else { return }
@@ -1760,6 +1788,7 @@ private struct NoSpeechDetected: LocalizedError { let errorDescription: String? 
         } catch { errorMessage = error.localizedDescription }
     }
     func importSettings() {
+        guard !meeting.busy else { return }
         let panel = NSOpenPanel(); panel.allowsMultipleSelection = false; panel.allowedContentTypes = [.json]
         panel.title = L10n.text("dialog.settingsImport")
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -1821,7 +1850,7 @@ extension AppModel {
         return ProcessingPipeline(speech: selectedSpeech, formatter: selectedFormatter)
     }
     private func startQueuedCapture() {
-        guard !quitting, !loading, !preparing, modelsReady, (!swissEnabled || swissReady), microphoneGranted,
+        guard !audioFileBusy, !quitting, !loading, !preparing, modelsReady, (!swissEnabled || swissReady), microphoneGranted,
               accessibilityGranted, !conflict, !document.settings.paused, sessionID == nil else { return }
         guard queuedDrafts.count < 32 else {
             status = L10n.text("dictation.queue.collectFirst"); return

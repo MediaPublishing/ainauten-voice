@@ -2,13 +2,12 @@ import AVFoundation
 import Foundation
 import UniformTypeIdentifiers
 
-/// Offline import. PCM stays in memory and is bounded by the recognizer's session limit.
+/// Offline import. PCM stays in memory, bounded separately for files and meetings.
 public enum AudioFileTranscription {
     // Audio containers and video containers whose audio track AVAudioFile can decode.
     public static let supportedContentTypes: [UTType] = [.audio, .mpeg4Movie, .quickTimeMovie]
     public static let maximumDuration = 20 * 60
     private static let sampleRate = 16_000
-    private static let maximumSamples = maximumDuration * sampleRate
 
     public enum Failure: Error {
         case unreadable, tooLong, noSpeech
@@ -41,7 +40,17 @@ public enum AudioFileTranscription {
     }
 
     static func decode(_ url: URL, maximumDuration: Int = Self.maximumDuration) throws -> [Float] {
+        try decodePCM(url, durationLimit: min(maximumDuration, Self.maximumDuration))
+    }
+
+    static func decodeMeeting(_ url: URL) throws -> [Float] {
+        try decodePCM(url, durationLimit: MeetingTranscription.maximumDuration)
+    }
+
+    private static func decodePCM(_ url: URL, durationLimit: Int) throws -> [Float] {
         try Task.checkCancellation()
+        guard url.isFileURL else { throw Failure.unreadable }
+        guard durationLimit > 0 else { throw Failure.tooLong }
         let file: AVAudioFile
         do {
             file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
@@ -54,9 +63,9 @@ public enum AudioFileTranscription {
         guard (8_000...384_000).contains(source.sampleRate), (1...32).contains(source.channelCount) else {
             throw Failure.unreadable
         }
-        let limit = min(maximumDuration * sampleRate, maximumSamples)
+        let limit = durationLimit * sampleRate
         // Compressed streams can include encoder padding, so also enforce the limit on decoded PCM.
-        guard Double(frames) / source.sampleRate <= Double(maximumDuration) else { throw Failure.tooLong }
+        guard Double(frames) / source.sampleRate <= Double(durationLimit) else { throw Failure.tooLong }
         guard let target = AVAudioFormat(standardFormatWithSampleRate: Double(sampleRate), channels: 1),
               let converter = AVAudioConverter(from: source, to: target),
               let input = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: 8_192),
