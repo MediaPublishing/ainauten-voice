@@ -5,6 +5,7 @@
     <RootNamespace>AInauten.Voice.EndToEnd</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="speech.txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Voice.Core/Voice.Core.csproj" />
     <PackageReference Include="LLamaSharp.Backend.Cpu" Version="1.1.2" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />

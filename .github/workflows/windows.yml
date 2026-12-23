@@ -19,12 +19,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Synthetic voices
+      - name: Synthetic speech
         run: |
-          mkdir -p ../../voices && cd ../../voices
-          for v in vits-piper-de_DE-thorsten-medium vits-piper-en_US-lessac-medium; do
-            curl -fsSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$v.tar.bz2" -o "$v.tar.bz2"
-            tar xjf "$v.tar.bz2" && rm "$v.tar.bz2"
-          done
+          python -m pip install --quiet piper-tts==1.9.2
+          PYTHONUTF8=1 python tests/Voice.EndToEnd/make-speech.py ../../speech
       - name: Real models on synthetic speech
-        run: dotnet run -c Release --project tests/Voice.EndToEnd -- "$RUNNER_TEMP/models" ../../voices --swiss
+        run: dotnet run -c Release --project tests/Voice.EndToEnd -- "$RUNNER_TEMP/models" ../../speech --swiss
