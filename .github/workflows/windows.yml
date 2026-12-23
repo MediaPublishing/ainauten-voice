@@ -3,23 +3,29 @@ name: Windows
 on:
   push:
     branches: [claude/project-thread-153p2y]
-    paths: [.github/workflows/windows.yml]
+    paths: [.github/workflows/windows.yml, "windows/**"]
 
 permissions:
   contents: read
 
 jobs:
-  model-sources:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  models:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Report pinned model revisions, sizes and hashes
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Action versions
         run: |
-          for repo in csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 ggerganov/whisper.cpp csukuangfj/vad snakers4/silero-vad; do
-            echo "== $repo"
-            curl -fsSL "https://huggingface.co/api/models/$repo?blobs=true" | jq -r '"revision \(.sha)", (.cardData.license // "-"), (.siblings[] | select(.rfilename | test("int8|tokens|silero_vad|small-q5_1|large-v3-q5_0")) | "\(.rfilename) \(.size) \(.lfs.sha256 // "nolfs")")' || true
+          dotnet --list-sdks
+          for a in actions/upload-artifact actions/cache actions/download-artifact actions/attest-build-provenance; do echo "$a"; git ls-remote --tags https://github.com/$a | grep -vE '\.[0-9]+\.[0-9]+' | tail -4; done
+      - name: Synthetic voices
+        run: |
+          mkdir -p "$RUNNER_TEMP/voices"
+          for v in vits-piper-de_DE-thorsten-medium vits-piper-en_US-lessac-medium; do
+            curl -fsSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$v.tar.bz2" | tar xj -C "$RUNNER_TEMP/voices"
           done
-          rev=$(curl -fsSL https://huggingface.co/api/models/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 | jq -r .sha)
-          curl -fsSL "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/$rev/tokens.txt" -o tokens.txt && wc -c tokens.txt && sha256sum tokens.txt
-          curl -fsSL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx -o vad.onnx && wc -c vad.onnx && sha256sum vad.onnx
-          curl -fsSL https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/asr-models | jq -r '.assets[] | select(.name|test("silero_vad|parakeet-tdt-0.6b-v3-int8")) | "\(.name) \(.size) \(.digest)"'
+      - name: Real models on synthetic speech
+        run: dotnet run -c Release --project windows/tests/Voice.EndToEnd -- "$RUNNER_TEMP/models" "$RUNNER_TEMP/voices" --swiss
