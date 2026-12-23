@@ -132,6 +132,16 @@ public class PipelineTests
     }
 
     [Fact]
+    public void Words_at_a_cut_are_neither_lost_nor_doubled()
+    {
+        // First pass: "Monat" is cut off and lies behind the cut at 14 s. Second pass: it starts slightly earlier.
+        var first = Seams.Select(new("", [new("den", 13, 13.2), new("kommenden", 13.3, 13.8), new("Mo", 14.05, 14.2)]), 0, 14, []);
+        var second = Seams.Select(new("", [new("menden", 13.5, 13.8), new("Monat.", 13.85, 14.1), new("Der", 14.6, 14.8)]), 14, 28, first.Window);
+        Assert.Equal("den kommenden", first.Text);
+        Assert.Equal("Monat. Der", second.Text);
+    }
+
+    [Fact]
     public void Blocks_cover_every_sample_once()
     {
         var samples = Enumerable.Range(0, 200 * Audio.Rate).Select(i => i / Audio.Rate % 7 == 0 ? 0f : 0.2f).ToArray();

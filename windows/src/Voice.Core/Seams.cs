@@ -14,6 +14,7 @@ public static class Seams
         var matches = Match(previous, section.Words, lower);
         var selected = new List<TranscriptWord>();
         var window = new List<Word>();
+        var lastCommitted = previous.Where(x => x.Committed).Select(x => x.Value.End).DefaultIfEmpty(double.MinValue).Max();
         for (var i = 0; i < section.Words.Count; i++)
         {
             var word = section.Words[i];
@@ -28,6 +29,9 @@ public static class Seams
                 include = !prior.Committed && time >= lower && time < upper;
                 committed = prior.Committed;
             }
+            // The earlier window placed this word behind the cut, or heard only its beginning; now it starts before the cut.
+            // Nothing committed covers this moment, so without this rule the word would be lost.
+            else if (committed && time >= lower - 1 && time > lastCommitted + 0.05) include = true;
             if (include) { selected.Add(word); committed = true; }
             window.Add(new(word, committed, time));
         }

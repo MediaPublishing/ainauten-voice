@@ -8,7 +8,7 @@ public sealed class DictationPipeline : IAsyncDisposable
 {
     private const int FrameSize = 512;
     private const int CoreSamples = 14 * Audio.Rate;
-    private const int OverlapSamples = Audio.Rate / 2;
+    private const int OverlapSamples = Audio.Rate;
     private const int MaximumBacklog = 4;
 
     private readonly ISpeechEngine speech;

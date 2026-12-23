@@ -50,7 +50,7 @@ public sealed class GestureMachine
         Reset();
         if (before == Mode.Toggle) return Gesture.Stop;
         mode = Mode.Toggle;
-        return before == Mode.Hold ? Gesture.HandsFree : Gesture.Start;
+        return Gesture.HandsFree;
     }
 
     public void Reset() { mode = Mode.None; downAt = null; firstTap = null; }
