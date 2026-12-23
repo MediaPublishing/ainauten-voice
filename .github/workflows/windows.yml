@@ -1,0 +1,25 @@
+name: Windows
+
+on:
+  push:
+    branches: [claude/project-thread-153p2y]
+    paths: [.github/workflows/windows.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  model-sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Report pinned model revisions, sizes and hashes
+        run: |
+          for repo in csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 ggerganov/whisper.cpp csukuangfj/vad snakers4/silero-vad; do
+            echo "== $repo"
+            curl -fsSL "https://huggingface.co/api/models/$repo?blobs=true" | jq -r '"revision \(.sha)", (.cardData.license // "-"), (.siblings[] | select(.rfilename | test("int8|tokens|silero_vad|small-q5_1|large-v3-q5_0")) | "\(.rfilename) \(.size) \(.lfs.sha256 // "nolfs")")' || true
+          done
+          rev=$(curl -fsSL https://huggingface.co/api/models/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 | jq -r .sha)
+          curl -fsSL "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/$rev/tokens.txt" -o tokens.txt && wc -c tokens.txt && sha256sum tokens.txt
+          curl -fsSL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx -o vad.onnx && wc -c vad.onnx && sha256sum vad.onnx
+          curl -fsSL https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/asr-models | jq -r '.assets[] | select(.name|test("silero_vad|parakeet-tdt-0.6b-v3-int8")) | "\(.name) \(.size) \(.digest)"'
