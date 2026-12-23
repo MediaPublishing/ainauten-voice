@@ -8,24 +8,27 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+    working-directory: windows
+
 jobs:
   models:
     runs-on: windows-latest
     timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Action versions
-        run: |
-          dotnet --list-sdks
-          for a in actions/upload-artifact actions/cache actions/download-artifact actions/attest-build-provenance; do echo "$a"; git ls-remote --tags https://github.com/$a | grep -vE '\.[0-9]+\.[0-9]+' | tail -4; done
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/models
+          key: models-${{ hashFiles('windows/src/Voice.Core/Resources/model-manifest.json') }}
       - name: Synthetic voices
         run: |
-          mkdir -p "$RUNNER_TEMP/voices"
+          mkdir -p ../../voices && cd ../../voices
           for v in vits-piper-de_DE-thorsten-medium vits-piper-en_US-lessac-medium; do
-            curl -fsSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$v.tar.bz2" | tar xj -C "$RUNNER_TEMP/voices"
+            curl -fsSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$v.tar.bz2" -o "$v.tar.bz2"
+            tar xjf "$v.tar.bz2" && rm "$v.tar.bz2"
           done
       - name: Real models on synthetic speech
-        run: dotnet run -c Release --project windows/tests/Voice.EndToEnd -- "$RUNNER_TEMP/models" "$RUNNER_TEMP/voices" --swiss
+        run: dotnet run -c Release --project tests/Voice.EndToEnd -- "$RUNNER_TEMP/models" ../../voices --swiss
