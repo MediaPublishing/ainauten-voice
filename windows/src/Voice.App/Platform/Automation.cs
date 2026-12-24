@@ -39,21 +39,30 @@ internal interface IUIAutomationTextRange
 }
 
 /// <summary>What had the keyboard focus when a dictation began.</summary>
-internal sealed record FocusTarget(nint Window, uint Process, string? App, string? AppName, string? Element, bool Password, bool Reachable);
+internal sealed record FocusTarget(nint Window, uint Process, string? App, string? AppName, string? Element, bool Password, bool Reachable)
+{
+    /// <summary>False when Windows could not say which field has the focus. It could be a password field, so nothing is inserted.</summary>
+    public bool Known => Element is not null;
+}
 
 internal static class Automation
 {
+    private static int waiting;
     private const int MaximumText = 500_000;
     private static IUIAutomation Create() => (IUIAutomation)Activator.CreateInstance(Type.GetTypeFromCLSID(new("ff48dba4-60ef-4201-aa87-54103eef594e"))!)!;
 
     /// <summary>A hanging app must not hang the dictation, so each request has a time limit.</summary>
     private static T? Limited<T>(Func<T?> work, int milliseconds = 700)
     {
-        var task = Task.Run(() => { try { return work(); } catch (Exception) { return default; } });
+        // Requests to a hanging app keep their thread until it answers. Never let them pile up.
+        if (Volatile.Read(ref waiting) >= 8) return default;
+        Interlocked.Increment(ref waiting);
+        var task = Task.Run(() => { try { return work(); } catch (Exception) { return default; } finally { Interlocked.Decrement(ref waiting); } });
         return task.Wait(milliseconds) ? task.Result : default;
     }
 
-    public static FocusTarget? Capture()
+    /// <summary>The first request to a browser can be slow, because it prepares its accessibility data only then.</summary>
+    public static FocusTarget? Capture(int milliseconds = 2000)
     {
         var window = Native.GetForegroundWindow();
         if (window == 0) return null;
@@ -62,8 +71,8 @@ internal static class Automation
         var focus = Limited(() =>
         {
             var element = Create().GetFocusedElement();
-            return ((string Id, bool Password)?)(string.Join('.', element.GetRuntimeId()), element.GetCurrentPropertyValue(30019) is true);
-        });
+            return ((string Id, bool Password)?)(string.Join('.', element.GetRuntimeId()), element.GetCurrentPropertyValue(30019) is not false);
+        }, milliseconds);
         var app = path is null ? null : Path.GetFileName(path).ToLowerInvariant();
         return new(window, process, app, path is null ? null : AppNames.Display(path), focus?.Id, focus?.Password ?? false, Reachable(process));
     }
@@ -77,6 +86,13 @@ internal static class Automation
         Native.CloseHandle(handle);
         return true;
     }
+
+    /// <summary>The same field still has the focus and is no password field. Anything unclear counts as no.</summary>
+    public static bool StillFocused(FocusTarget target) => Native.GetForegroundWindow() == target.Window && Limited(() =>
+    {
+        var element = Create().GetFocusedElement();
+        return string.Join('.', element.GetRuntimeId()) == target.Element && element.GetCurrentPropertyValue(30019) is false;
+    }, 1500);
 
     /// <summary>Text of the focused field, or null when the app does not expose it.</summary>
     public static string? FocusedText() => Limited(() =>

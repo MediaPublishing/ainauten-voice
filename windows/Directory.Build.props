@@ -7,7 +7,9 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <Version>0.1.0</Version>
+    <!-- The build server uses exactly the packages from the lock files. -->
+    <RestoreLockedMode Condition="'$(GITHUB_ACTIONS)' == 'true'">true</RestoreLockedMode>
+    <Version>0.1.1</Version>
     <Company>MediaPublishing</Company>
     <Product>AInauten Voice</Product>
     <Copyright>AInauten</Copyright>

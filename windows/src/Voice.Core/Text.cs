@@ -63,6 +63,12 @@ public static class Sentences
         return result;
     }
 
+    internal static bool EndsWithAbbreviation(string token)
+    {
+        var word = token.TrimEnd('.').TrimStart('(', '"', '„', '“');
+        return token.EndsWith('.') && (word.Length <= 1 || word.Contains('.') || word.All(char.IsDigit) || Abbreviations.Contains(word));
+    }
+
     private static bool IsAbbreviation(string text, int dot, int end)
     {
         var begin = dot;

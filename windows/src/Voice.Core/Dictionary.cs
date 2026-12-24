@@ -52,7 +52,8 @@ public sealed partial class DictionaryMatcher
         {
             if (result.Count >= limit) break;
             if (rule.Expression.Matches(text).FirstOrDefault(x => Allowed(x, rule.Entry, literals)) is { } match)
-                result.Add(rule.ForcesSpelling ? rule.Entry.Phrase : match.Value);
+                // The text already contains the replacement, so the hint must name that spelling and not the spoken form.
+                result.Add(rule.Entry.Replacement is { Length: <= 80 } written ? written : rule.ForcesSpelling && rule.Entry.Replacement is null ? rule.Entry.Phrase : match.Value);
         }
         return result;
     }

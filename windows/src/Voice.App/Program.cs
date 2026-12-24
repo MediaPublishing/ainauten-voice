@@ -50,6 +50,8 @@ internal sealed class VoiceApp : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // Clicks start work that can fail, for example when Windows opens no file dialog. That must not end a running recording.
+            Dispatcher.UIThread.UnhandledException += (_, e) => { e.Handled = true; model?.Show(NoticeKind.Warning, L10n.Describe(e.Exception)); };
             model = new();
             _ = new Pill(model);
             _ = new RecoveryWindow(model);

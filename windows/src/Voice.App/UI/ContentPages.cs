@@ -32,7 +32,7 @@ internal static class HistoryRows
             var actions = trash
                 ? Ui.Row(0, Ui.IconButton(Icons.RotateCcw, L10n.T("Wiederherstellen", "Restore"), () => Change(() => app.History.SetDeleted(entry.Id, false))))
                 : Ui.Row(0, Ui.IconButton(Icons.Star, entry.Favorite ? L10n.T("Favorit entfernen", "Remove favourite") : L10n.T("Als Favorit merken", "Add to favourites"), () => Change(() => app.History.SetFavorite(entry.Id, !entry.Favorite)), entry.Favorite ? Palette.Accent : Palette.Muted, entry.Favorite),
-                    Ui.IconButton(Icons.Copy, L10n.T("Text kopieren", "Copy text"), () => { WindowsClipboard.SetText(entry.Text, false); app.Show(NoticeKind.Success, L10n.T("Kopiert", "Copied"), 1.5); }, Palette.Muted),
+                    Ui.IconButton(Icons.Copy, L10n.T("Text kopieren", "Copy text"), () => app.Copy(entry.Text), Palette.Muted),
                     full ? Ui.IconButton(Icons.Trash2, L10n.T("In den Papierkorb", "Move to trash"), () => Change(() => app.History.SetDeleted(entry.Id, true)), Palette.Muted) : null);
             column.Children.Add(Ui.Split(text, actions).With(x => { x.Margin = new(0, 10); actions.VerticalAlignment = VerticalAlignment.Top; }));
         }
@@ -165,6 +165,7 @@ internal sealed class DictionaryPage : PageView
     private readonly ContentControl list = new(), editor = new(), message = new();
     private string search = "";
     private int filter, shown = 100;
+    private DictionaryEntry? edited;
 
     public DictionaryPage(AppModel app, MainWindow window) : base(app, window)
     {
@@ -203,6 +204,7 @@ internal sealed class DictionaryPage : PageView
             var word = phrase.Text?.Trim() ?? "";
             if (word.Length == 0) { error.Content = Ui.Text(L10n.T("Gib ein Wort ein.", "Enter a word."), color: Palette.Warn); return; }
             if (App.Profile.Dictionary.Any(x => x != entry && string.Equals(x.Phrase, word, StringComparison.CurrentCultureIgnoreCase))) { error.Content = Ui.Text(L10n.T("Dieses Wort gibt es schon.", "This word already exists."), color: Palette.Warn); return; }
+            if (entry is null && App.Profile.Dictionary.Count >= 10_000) { error.Content = Ui.Text(L10n.T("Das Wörterbuch fasst höchstens 10.000 Einträge.", "The dictionary holds at most 10,000 entries."), color: Palette.Warn); return; }
             var target = entry ?? new();
             target.Phrase = word;
             target.Replacement = string.IsNullOrWhiteSpace(replacement.Text) ? null : replacement.Text.Trim();
@@ -211,6 +213,7 @@ internal sealed class DictionaryPage : PageView
             editor.Content = null;
             App.Save();
         }
+        edited = entry;
         editor.Content = Ui.Card(Ui.Column(10, phrase, replacement, error, Ui.Row(8, Ui.Button(L10n.T("Speichern", "Save"), SaveEntry, primary: true).With(x => x.IsDefault = true), Ui.Button(L10n.T("Abbrechen", "Cancel"), () => editor.Content = null))));
         phrase.AttachedToVisualTree += (_, _) => phrase.Focus();
     }
@@ -218,6 +221,7 @@ internal sealed class DictionaryPage : PageView
     private void Remove(DictionaryEntry entry)
     {
         App.Profile.Dictionary.Remove(entry);
+        if (edited == entry) { edited = null; editor.Content = null; }
         App.Save();
         message.Content = Ui.Row(12, Ui.Text(L10n.T($"„{entry.Phrase}“ entfernt.", $"“{entry.Phrase}” removed."), lines: 1), Ui.Link(L10n.T("Rückgängig", "Undo"), () => { App.Profile.Dictionary.Add(entry); message.Content = null; App.Save(); }));
     }
@@ -231,6 +235,7 @@ internal sealed class DictionaryPage : PageView
             var (entries, skipped) = DictionaryCsv.Parse(await File.ReadAllTextAsync(path));
             var known = App.Profile.Dictionary.Select(x => x.Phrase).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
             var added = entries.Where(x => known.Add(x.Phrase)).ToList();
+            if (App.Profile.Dictionary.Count + added.Count > 10_000) throw new VoiceException("Das Wörterbuch fasst höchstens 10.000 Einträge.", "The dictionary holds at most 10,000 entries.");
             App.Profile.Dictionary.AddRange(added);
             App.Save();
             message.Content = Ui.Row(12, Ui.Text(L10n.T($"{added.Count} Einträge importiert, {skipped + entries.Count - added.Count} übersprungen.", $"{added.Count} entries imported, {skipped + entries.Count - added.Count} skipped.")),
@@ -360,7 +365,8 @@ internal sealed class MeetingsPage(AppModel app, MainWindow window) : PageView(a
     }
     private async void Export()
     {
-        var name = string.Concat((App.Meeting.Title == "" ? "Meeting" : App.Meeting.Title).Split(Path.GetInvalidFileNameChars()));
+        var name = string.Concat(App.Meeting.Title.Split(Path.GetInvalidFileNameChars())).Trim(' ', '.');
+        if (name == "") name = "Meeting";
         if (await Ui.SaveFile(this, name + ".md") is not { } path) return;
         try { AtomicFile.Write(path, System.Text.Encoding.UTF8.GetBytes(App.Meeting.Notes!.Markdown(App.Meeting.Title))); App.Meeting.Exported = true; App.Show(NoticeKind.Success, L10n.T("Gespeichert", "Saved")); }
         catch (Exception error) { App.Show(NoticeKind.Warning, L10n.Describe(error)); }
@@ -369,8 +375,11 @@ internal sealed class MeetingsPage(AppModel app, MainWindow window) : PageView(a
 
 internal sealed class AudioFilePage(AppModel app, MainWindow window) : PageView(app, window)
 {
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); App.Files.Changed += Refresh; }
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { base.OnDetachedFromVisualTree(e); App.Files.Changed -= Refresh; }
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); App.Files.Changed += Refresh; App.Files.Progressed += Move; }
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { base.OnDetachedFromVisualTree(e); App.Files.Changed -= Refresh; App.Files.Progressed -= Move; }
+    private (FileJob Job, ProgressBar Bar)? running;
+    /// <summary>Rebuilding the page for every step would interrupt a click or a selection.</summary>
+    private void Move(FileJob job) { if (running is { } x && x.Job == job) x.Bar.Value = job.Progress; }
     public override void Refresh()
     {
         var drop = new Border
@@ -383,11 +392,16 @@ internal sealed class AudioFilePage(AppModel app, MainWindow window) : PageView(
         DragDrop.SetAllowDrop(drop, true);
         drop.AddHandler(DragDrop.DropEvent, (_, e) => App.Files.Add(e.DataTransfer.TryGetFiles()?.Select(x => x.TryGetLocalPath()).OfType<string>() ?? []));
         var jobs = new StackPanel { Spacing = 12 };
+        running = null;
         foreach (var job in App.Files.Jobs)
+        {
+            var bar = job.State == FileJobState.Running ? Ui.Progress(job.Progress) : null;
+            if (bar is not null) running = (job, bar);
             jobs.Children.Add(Ui.Split(Ui.Column(4, Ui.Text(job.Name, lines: 1), job.State switch
             {
-                FileJobState.Running => Ui.Progress(job.Progress), FileJobState.Failed => Ui.Text(job.Message, 12, Palette.Warn), _ => Ui.Muted(L10n.T("Wartet", "Waiting")),
+                FileJobState.Running => bar!, FileJobState.Failed => Ui.Text(job.Message, 12, Palette.Warn), _ => Ui.Muted(L10n.T("Wartet", "Waiting")),
             }), Ui.IconButton(Icons.X, L10n.T("Entfernen", "Remove"), () => App.Files.Remove(job), Palette.Muted)));
+        }
         Control history;
         try
         {
@@ -398,7 +412,7 @@ internal sealed class AudioFilePage(AppModel app, MainWindow window) : PageView(
                 var available = entry.Source is not null && File.Exists(entry.Source);
                 column.Children.Add(Ui.Column(6, Ui.Split(Ui.Column(0, Ui.Text(entry.Name, weight: FontWeight.SemiBold, lines: 1), Ui.Muted(entry.Created.LocalDateTime.ToString("g", L10n.Culture), 11)), Ui.Row(0,
                         available ? Ui.IconButton(Icons.FolderOpen, L10n.T("Original zeigen", "Show original"), () => Shell.ShowInFolder(entry.Source!), Palette.Muted) : null,
-                        Ui.IconButton(Icons.Copy, L10n.T("Text kopieren", "Copy text"), () => { WindowsClipboard.SetText(entry.Text, false); App.Show(NoticeKind.Success, L10n.T("Kopiert", "Copied"), 1.5); }, Palette.Muted),
+                        Ui.IconButton(Icons.Copy, L10n.T("Text kopieren", "Copy text"), () => App.Copy(entry.Text), Palette.Muted),
                         Ui.IconButton(Icons.Download, L10n.T("Als TXT sichern", "Save as TXT"), () => SaveText(entry), Palette.Muted),
                         Ui.IconButton(Icons.Trash2, L10n.T("Text entfernen", "Remove text"), async () => { if (await Ui.Confirm(this, L10n.T("Text entfernen?", "Remove text?"), L10n.T("Die Originaldatei bleibt erhalten.", "The original file is kept."), L10n.T("Entfernen", "Remove"))) { App.FileHistory.Remove(entry.Id); Refresh(); } }, Palette.Muted))),
                     new SelectableTextBlock { Text = entry.Text, FontSize = 13, TextWrapping = TextWrapping.Wrap, MaxLines = 12, TextTrimming = TextTrimming.CharacterEllipsis }.Brush(TextBlock.ForegroundProperty, Palette.Text)).With(x => x.Margin = new(0, 12)));
@@ -427,14 +441,14 @@ internal sealed class HelpPage(AppModel app, MainWindow window) : PageView(app, 
         var report = Diagnostics();
         return Ui.Column(22,
             Topic(L10n.T("Diktieren", "Dictate"), L10n.T($"Klicke in ein Textfeld, halte {hold} gedrückt und sprich. Beim Loslassen wird der Text eingefügt. Zweimal kurz drücken nimmt freihändig auf, ein weiterer Druck beendet. Esc bricht ab.", $"Click into a text field, hold {hold} and speak. The text is inserted when you let go. Press twice quickly to record hands-free, press again to stop. Esc cancels.")),
-            Topic(L10n.T("Der Text wurde nicht eingefügt", "The text was not inserted"), L10n.T("Wechselst du während der Verarbeitung das Fenster, fügt die App nichts ein. Der Text liegt dann in der Zwischenablage. Programme, die als Administrator laufen, nehmen von anderen Apps keine Eingaben an.", "If you switch windows during processing, the app inserts nothing. The text is then on the clipboard. Programs that run as administrator do not accept input from other apps.")),
+            Topic(L10n.T("Der Text wurde nicht eingefügt", "The text was not inserted"), L10n.T("Wechselst du während der Verarbeitung das Fenster, fügt die App nichts ein. Ein kleines Fenster zeigt dir den Text zum Kopieren. Programme, die als Administrator laufen, nehmen von anderen Apps keine Eingaben an.", "If you switch windows during processing, the app inserts nothing. A small window shows the text so you can copy it. Programs that run as administrator do not accept input from other apps.")),
             Topic(L10n.T("Das Mikrofon reagiert nicht", "The microphone does not respond"), L10n.T("Prüfe in den Windows-Einstellungen unter Datenschutz und Sicherheit › Mikrofon, ob Desktop-Apps zugreifen dürfen.", "In Windows Settings under Privacy & security › Microphone, check that desktop apps have access.")),
             Ui.Row(8, Ui.Button(L10n.T("Mikrofon-Einstellungen", "Microphone settings"), Shell.OpenMicrophoneSettings, Icons.ExternalLink), Ui.Button(L10n.T("Einrichtung öffnen", "Open setup"), () => Main.Navigate(Page.Setup))),
             Topic(L10n.T("Die Textoptimierung ist langsam", "Text optimisation is slow"), L10n.T("Ohne passende Grafikkarte rechnet der Prozessor. Wähle den Stil „Original“, dann steht der Text sofort da.", "Without a suitable graphics card the processor does the work. Choose the style “Original” to get the text immediately.")),
             Ui.Line(),
             Ui.Column(10, Ui.Heading(L10n.T("Fehler melden", "Report a problem")), Ui.Text(L10n.T("Kopiere die technischen Angaben und beschreibe das Problem auf GitHub. Der Bericht ist dort öffentlich. Er enthält keine Diktate und wird nie automatisch gesendet.", "Copy the technical details and describe the problem on GitHub. Reports are public there. The details contain no dictations and are never sent automatically."), color: Palette.Muted),
                 Ui.Card(Ui.Text(report, 12)),
-                Ui.Row(8, Ui.Button(L10n.T("Angaben kopieren", "Copy details"), () => { WindowsClipboard.SetText(report, false); App.Show(NoticeKind.Success, L10n.T("Kopiert", "Copied"), 1.5); }, Icons.Copy), Ui.Button(L10n.T("Meldung auf GitHub öffnen", "Open report on GitHub"), () => Shell.Open(WindowsReleases.Repository + "/issues/new"), Icons.ExternalLink))));
+                Ui.Row(8, Ui.Button(L10n.T("Angaben kopieren", "Copy details"), () => App.Copy(report), Icons.Copy), Ui.Button(L10n.T("Meldung auf GitHub öffnen", "Open report on GitHub"), () => Shell.Open(WindowsReleases.Repository + "/issues/new"), Icons.ExternalLink))));
     }
     private string Diagnostics() => string.Join('\n', $"AInauten Voice for Windows {App.Updates.Version}", System.Runtime.InteropServices.RuntimeInformation.OSDescription,
         $"{Environment.ProcessorCount} threads, {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1L << 30)} GB RAM", $"Speech: {App.Engine}", $"Text model: {(App.FormatterStatus == "" ? "not loaded" : App.FormatterStatus)}", $"GPU enabled: {App.Settings.UseGpu}", $"Style: {App.Settings.DefaultStyle}");

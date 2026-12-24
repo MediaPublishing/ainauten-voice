@@ -121,7 +121,8 @@ public sealed class LocalFormatter(string modelPath, Func<bool> useGpu) : ITextF
         for (var step = 0; step < maximum; step++)
         {
             cancel.ThrowIfCancellationRequested();
-            if (watch.Elapsed > limit) throw TimedOut();
+            // One step can add a whole draft, so the room is checked in tokens.
+            if (watch.Elapsed > limit || position + 42 >= ContextSize) throw TimedOut();
             if (Choose(native.GetLogitsIth(row), constraint) is not { } chosen) return System.Text.Encoding.UTF8.GetString([.. output]);
             Append(chosen);
             // The result is almost always the recognised text. Check several of its tokens in one pass and keep those the model agrees with.

@@ -72,6 +72,35 @@ Try("insert by typing", () =>
     var outcome = Insertion.InsertAsync("Getippt: äöüß €\nEnde.", Automation.Capture(), false).Result;
     return (outcome.Status == DeliveryStatus.Confirmed && Text()?.EndsWith("Getippt: äöüß €\nEnde.") == true, $"{outcome} text '{Text()}'");
 });
+Try("clipboard keeps empty formats and pictures", () =>
+{
+    var data = new System.Windows.Forms.DataObject();
+    data.SetText("geheim");
+    var sta = new Thread(() =>
+    {
+        using var screen = Graphics.FromHwnd(0);
+        var handle = screen.GetHdc();
+        using var stream = new MemoryStream();
+        using (var picture = new Metafile(stream, handle, EmfType.EmfOnly)) using (var canvas = Graphics.FromImage(picture)) canvas.DrawLine(Pens.Black, 0, 0, 50, 50);
+        screen.ReleaseHdc(handle);
+        System.Windows.Forms.Clipboard.SetDataObject(data, true);
+        if (Native.OpenClipboard(0))
+        {
+            Native.SetClipboardData(Native.RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing"), Native.GlobalAlloc(2, 0));
+            using var again = new Metafile(new MemoryStream(stream.ToArray()));
+            Native.SetClipboardData(14, again.GetHenhmetafile());
+            Native.CloseClipboard();
+        }
+    });
+    sta.SetApartmentState(ApartmentState.STA); sta.Start(); sta.Join();
+    var before = WindowsClipboard.Save();
+    var own = WindowsClipboard.SetText("dazwischen", true);
+    if (before is not null && own is { } sequence) WindowsClipboard.Restore(before, sequence);
+    var after = WindowsClipboard.Save();
+    string Names(WindowsClipboard.Backup? x) => x is null ? "none" : string.Join(' ', x.Formats.Select(y => $"{y.Format}:{y.Data.Length}"));
+    return (before is not null && after is not null && before.Formats.Any(x => x.Format == 14) && before.Formats.Any(x => x.Data.Length == 0)
+        && before.Formats.Select(x => x.Format).All(x => after.Formats.Any(y => y.Format == x)) && Clipboard() == "geheim", $"before {Names(before)} after {Names(after)}");
+});
 Try("no insertion after the focus moved", () =>
 {
     var target = Automation.Capture();

@@ -29,7 +29,9 @@ internal abstract class FloatingWindow : Window
     }
     private void Place()
     {
-        if (Screens.Primary is not { } screen) return;
+        // On the monitor with the app that is being used.
+        var active = OperatingSystem.IsWindows() && Native.GetWindowRect(Native.GetForegroundWindow(), out var x) ? Screens.ScreenFromPoint(new((x.Left + x.Right) / 2, (x.Top + x.Bottom) / 2)) : null;
+        if ((active ?? Screens.Primary) is not { } screen) return;
         var area = screen.WorkingArea;
         Position = new(area.X + (area.Width - (int)(Bounds.Width * screen.Scaling)) / 2, area.Bottom - (int)((Bounds.Height + 28) * screen.Scaling));
     }
@@ -56,6 +58,7 @@ internal sealed class Pill : FloatingWindow
         app.Levels += bars.Show;
         app.Changed += Refresh;
         clock = new(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => time.Text = MeetingNotes.Timestamp((int)app.RecordingTime.TotalSeconds));
+        clock.Stop();
     }
 
     private static Button Action(string icon, string name, Action click)
@@ -114,10 +117,11 @@ internal sealed class Pill : FloatingWindow
     }
 }
 
-/// <summary>Appears when a text could not be inserted. The text is copied and the window closes by itself.</summary>
+/// <summary>Appears when a text could not be inserted. The window closes by itself.
+/// The text is copied at once only when the person lets the app use the clipboard; otherwise a click copies it.</summary>
 internal sealed class RecoveryWindow : FloatingWindow
 {
-    private const double Seconds = 5;
+    private double seconds = 5;
     private readonly AppModel app;
     private readonly StackPanel body = new() { Spacing = 12 };
     private readonly ProgressBar countdown = new() { Minimum = 0, Maximum = 1, Height = 3, MinHeight = 3 };
@@ -144,35 +148,48 @@ internal sealed class RecoveryWindow : FloatingWindow
         var now = Stopwatch.GetTimestamp();
         if (!hovered) remaining -= Stopwatch.GetElapsedTime(last, now);
         last = now;
-        countdown.Value = remaining.TotalSeconds / Seconds;
+        countdown.Value = remaining.TotalSeconds / seconds;
         if (remaining <= TimeSpan.Zero) Dismiss();
     }
-    private void Dismiss() { timer.Stop(); Hide(); }
+    private void Dismiss() { timer.Stop(); hovered = false; Hide(); }
 
     public void Present(RecentResult item)
     {
-        var previous = OperatingSystem.IsWindows() ? WindowsClipboard.Save() : null;
-        var sequence = OperatingSystem.IsWindows() ? WindowsClipboard.SetText(item.Result.Text, false) : 0;
-        Build(item, sequence is not null, previous is { } backup && sequence is { } own ? () => { WindowsClipboard.Restore(backup, own); Dismiss(); } : null);
-        remaining = TimeSpan.FromSeconds(Seconds);
+        if (app.Settings.ClipboardInsertion && item.Result.IsComplete && OperatingSystem.IsWindows())
+        {
+            // Temporary: nobody asked for this copy, so it stays out of the clipboard history and the cloud clipboard.
+            var previous = WindowsClipboard.Save();
+            var sequence = WindowsClipboard.SetText(item.Result.Text, true);
+            Build(item, sequence is not null, previous is { } backup && sequence is { } own ? () => { WindowsClipboard.Restore(backup, own); Dismiss(); } : null);
+            seconds = 5;
+        }
+        else { Build(item, null, null); seconds = 10; }
+        remaining = TimeSpan.FromSeconds(seconds);
         last = Stopwatch.GetTimestamp();
         timer.Start();
         if (!IsVisible) Show();
     }
 
-    internal void Build(RecentResult item, bool copied, Action? undo)
+    /// <param name="copied">Null when nobody tried yet.</param>
+    internal void Build(RecentResult item, bool? copied, Action? undo)
     {
         body.Children.Clear();
         body.Children.Add(Ui.Split(Ui.Text(item.Result.IsComplete ? L10n.T("Text nicht eingefügt", "Text not inserted") : L10n.T("Diktat unvollständig", "Dictation incomplete"), 15, weight: FontWeight.SemiBold), Ui.IconButton(Icons.X, L10n.T("Schließen", "Close"), Dismiss, Palette.Muted)));
         body.Children.Add(Ui.Muted(item.Outcome.Reason));
         body.Children.Add(Ui.Card(Ui.Text(item.Result.Text, lines: 6), 12));
-        body.Children.Add(Ui.Split(Ui.Row(8, Ui.Icon(copied ? Icons.Check : Icons.TriangleAlert, 13, copied ? Palette.Good : Palette.Warn), Ui.Text(copied ? L10n.T("Kopiert. Füge ihn mit Strg + V ein.", "Copied. Paste it with Ctrl + V.") : L10n.T("Kopieren hat nicht geklappt.", "Copying did not work."), 12)),
-            undo is null ? Ui.Button(L10n.T("Kopieren", "Copy"), () => WindowsClipboard.SetText(item.Result.Text, false)) : Ui.Link(L10n.T("Rückgängig", "Undo"), undo)));
+        var state = copied switch
+        {
+            true => Ui.Row(8, Ui.Icon(Icons.Check, 13, Palette.Good), Ui.Text(L10n.T("Kopiert. Füge ihn mit Strg + V ein.", "Copied. Paste it with Ctrl + V."), 12)),
+            false => Ui.Row(8, Ui.Icon(Icons.TriangleAlert, 13, Palette.Warn), Ui.Text(L10n.T("Kopieren hat nicht geklappt.", "Copying did not work."), 12)),
+            null => Ui.Row(8),
+        };
+        body.Children.Add(Ui.Split(state, undo is not null ? Ui.Link(L10n.T("Rückgängig", "Undo"), undo)
+            : copied == true ? Ui.Row(0) : Ui.Button(L10n.T("Kopieren", "Copy"), () => Build(item, WindowsClipboard.SetText(item.Result.Text, false) is not null, null))));
         if (app.Recent.Count > 1)
             body.Children.Add(Ui.Link(L10n.T("Letzte Diktate", "Recent dictations"), () =>
             {
                 body.Children.RemoveAt(body.Children.Count - 2);
-                foreach (var other in app.Recent.Skip(1)) body.Children.Insert(body.Children.Count - 1, Ui.Split(Ui.Text(other.Result.Text, 12, lines: 1), Ui.IconButton(Icons.Copy, L10n.T("Kopieren", "Copy"), () => WindowsClipboard.SetText(other.Result.Text, false), Palette.Muted)));
+                foreach (var other in app.Recent.Skip(1)) body.Children.Insert(body.Children.Count - 1, Ui.Split(Ui.Text(other.Result.Text, 12, lines: 1), Ui.IconButton(Icons.Copy, L10n.T("Kopieren", "Copy"), () => app.Copy(other.Result.Text), Palette.Muted)));
             }));
         body.Children.Add(countdown);
     }

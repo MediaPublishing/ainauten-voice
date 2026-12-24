@@ -95,13 +95,14 @@ public sealed class ShortcutMatcher
         if (CancelEnabled && pressed && !repeat && (key == 0x1B && (modifiers == Modifiers.None || held is not null) || Shortcuts.Cancel.Any(Activated)))
         {
             Reset();
-            captured.Add(key);
+            if (!isModifier) captured.Add(key);
             return new(!isModifier, Gesture.Cancel);
         }
         // A key that belonged to a shortcut stays hidden from other apps until it is released.
         if (captured.Contains(key) && (repeat || !pressed))
         {
-            if (!pressed) captured.Remove(key);
+            if (repeat) return new(true);
+            captured.Remove(key);
             if (held is null || held.Key != key || HoldsByModifiers(held)) return new(true);
         }
         if (!Enabled) return new(false);
@@ -142,6 +143,14 @@ public sealed class ShortcutMatcher
 
     public Gesture? Expire(double time) => Enabled ? machine.Expire(time) : null;
     public void Reset() { machine.Reset(); held = null; }
+    /// <summary>After the lock screen or sleep no key state can be trusted. A held shortcut counts as released.</summary>
+    public Gesture? Forget(double time)
+    {
+        down.Clear(); captured.Clear();
+        if (held is null) return null;
+        held = null;
+        return machine.Up(time);
+    }
     /// <summary>Forgets keys whose release was missed, for example on the lock screen.</summary>
     public Gesture? Resync(Func<int, bool> isDown, double time)
     {

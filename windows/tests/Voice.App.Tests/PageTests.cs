@@ -91,6 +91,9 @@ public sealed class PageTests : IDisposable
         var item = new RecentResult(new(Guid.NewGuid(), "Bitte verschiebe den Termin auf Donnerstag.", "", false, 3), new(DeliveryStatus.NotAttempted, "Das Textfeld ist nicht mehr aktiv."), DateTime.Now);
         app.Recent.AddRange([item, item]);
         var window = new RecoveryWindow(app);
+        window.Build(item, null, null);
+        Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), x => x.Content is TextBlock { Text: "Kopieren" });
+        Assert.DoesNotContain(window.GetLogicalDescendants().OfType<TextBlock>(), x => x.Text?.StartsWith("Kopiert.") == true);
         window.Build(item, true, () => { });
         Capture(window, "recovery");
         app.Show(NoticeKind.Warning, "Lade zuerst die Sprachmodelle.");
@@ -101,6 +104,21 @@ public sealed class PageTests : IDisposable
         app.History.Dispose();
         return true;
     }, default);
+
+    [Fact]
+    public void Typed_text_is_never_cut_inside_an_emoji()
+    {
+        var text = "Grüße 👋👋👋\r\nEnde 👋";
+        var pieces = Insertion.Pieces(text, 4).ToList();
+        Assert.Equal(text.ReplaceLineEndings("\n"), string.Concat(pieces));
+        Assert.All(pieces, x => Assert.False(char.IsHighSurrogate(x[^1])));
+    }
+
+    [Theory]
+    [InlineData(59.7, "1 Min.")]
+    [InlineData(3599, "1 Std. 0 Min.")]
+    [InlineData(7170, "2 Std. 0 Min.")]
+    public void Durations_round_to_whole_units(double seconds, string expected) { L10n.German = true; Assert.Equal(expected, Ui.Duration(seconds)); }
 
     [Theory]
     [InlineData("Hallo ", "Hallo Guten\r\nTag.", "Guten\nTag.", true)]

@@ -209,12 +209,19 @@ public sealed class ProfileStore(string path)
         return profile;
     }
 
+    /// <summary>For changes that must be checked as a whole before they take effect.</summary>
+    public static Profile Copy(Profile profile) => JsonSerializer.Deserialize<Profile>(JsonSerializer.SerializeToUtf8Bytes(profile, Json), Json)!;
+
     private static VoiceException Invalid() => new("Die Einstellungsdatei ist ungültig.", "The settings file is invalid.");
 
     public static void Validate(Profile profile)
     {
         var s = profile.Settings;
-        var valid = profile.Version == 1 && s is { Languages.Count: > 0 and <= 64 }
+        // A hand-edited or damaged file can hold null anywhere. Each check runs only when the ones before it passed.
+        var valid = profile is { Version: 1, Dictionary: not null } && s is { AppStyles: not null, CloudEndpoint: not null, CloudModel: not null }
+            && s.Shortcuts is { Hold: not null, HandsFree: not null, Cancel: not null, CopyLast: not null, PasteLast: not null } && s.Shortcuts.All().All(x => x is not null)
+            && profile.Dictionary.All(x => x is { Id: not null, Phrase: not null })
+            && profile.WisprImport is null or { SourceIds: not null, AppStyles: not null } && s is { Languages.Count: > 0 and <= 64 }
             && s.Languages.All(x => x is not null && Regex.IsMatch(x, "^[a-z]{2,3}$"))
             && s.Shortcuts.Hold.Count > 0 && s.Shortcuts.All().Count() <= 32
             && s.Shortcuts.All().All(x => x.Key is null ? x.Modifiers != 0 : x.Key is > 0 and < 256)
@@ -223,7 +230,7 @@ public sealed class ProfileStore(string path)
             && profile.Dictionary.Select(x => x.Id).Distinct().Count() == profile.Dictionary.Count
             && profile.Dictionary.All(x => !string.IsNullOrWhiteSpace(x.Phrase) && x.Phrase.Length <= 255 && (x.Replacement?.Length ?? 0) <= DictionaryEntry.MaximumReplacementLength);
         if (!valid) throw Invalid();
-        if (s.CloudEnabled) CloudRecipient.Normalize(s.CloudEndpoint);
+        if (s.CloudEnabled) CloudRecipient.Normalize(s.CloudEndpoint!);
     }
 }
 

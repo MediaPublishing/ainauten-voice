@@ -155,6 +155,21 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(TextStyle.Chat, profile.Settings.DefaultStyle);
     }
 
+    [Theory]
+    [InlineData("""{"version":1,"settings":null}""")]
+    [InlineData("""{"version":1,"settings":{"appStyles":null}}""")]
+    [InlineData("""{"version":1,"settings":{"shortcuts":{"hold":[null]}}}""")]
+    [InlineData("""{"version":1,"settings":{"shortcuts":{"copyLast":null}}}""")]
+    [InlineData("""{"version":1,"dictionary":[null]}""")]
+    [InlineData("""{"version":1,"dictionary":null}""")]
+    public void Null_values_are_set_aside_instead_of_ending_the_start(string json)
+    {
+        var place = Path.Combine(folder, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(place);
+        File.WriteAllText(Path.Combine(place, "settings.json"), json);
+        Assert.True(new ProfileStore(Path.Combine(place, "settings.json")).Load().Recovered);
+    }
+
     [Fact]
     public void Manifest_is_pinned()
     {

@@ -7,17 +7,19 @@ namespace AInauten.Voice;
 /// Everything else is rejected and the recognised text is used instead.</summary>
 public static partial class FormattingRules
 {
-    public static readonly HashSet<string> Fillers = ["äh", "ähm", "öh", "ehm", "uh", "uhm", "um", "erm", "hmm", "mhm"];
+    public static readonly HashSet<string> Fillers = ["äh", "ähm", "öh", "öhm", "ehm", "uh", "uhm", "um", "erm", "hmm", "mhm"];
     /// <summary>"um" is an ordinary German word, so only unambiguous sounds may disappear.</summary>
-    private static readonly HashSet<string> Removable = ["äh", "ähm", "öhm", "uh", "uhm", "erm", "hmm"];
+    private static readonly HashSet<string> Removable = ["äh", "ähm", "öh", "öhm", "ehm", "uh", "uhm", "erm", "hmm"];
     private static readonly char[] Edges = ".,!?;:()[]{}\"„“”".ToCharArray();
+    /// <summary>Only these may change around a word. Brackets, quotes and symbols belong to the wording.</summary>
+    private static readonly char[] SentenceMarks = ".,!?;:".ToCharArray();
     private static readonly HashSet<string> Relatives = ["was", "welcher", "welche", "welches", "welchen", "welchem", "indem", "dass"];
     private static readonly string[] Extensions = ["md", "json", "txt", "csv", "pdf", "html", "js", "ts", "py", "cs", "app", "exe", "sqlite", "swift"];
 
     [GeneratedRegex(@"\S+")] private static partial Regex Token();
     [GeneratedRegex(@"(?<=[\p{L}\p{M}])(?:([.!?,;:]+)(?=\p{Lu})|([!?,;:]+)(?=[\p{L}\p{M}]))")] private static partial Regex GluedPunctuation();
     [GeneratedRegex(@"^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,6}$")] private static partial Regex Domain();
-    [GeneratedRegex(@"https?://\S+|www\.\S+|[\w.+-]+@[\w.-]+\.\p{L}{2,}|\b\d+(?:[.,:/-]\d+)*(?:\s?%)?|\b(?:nicht|kein(?:e|en|er|es|em)?|nie|niemals|ohne|not|no|never|without|cannot|can't|don't|doesn't|isn't)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"https?://\S+|www\.\S+|[\w.+-]+@[\w.-]+\.\p{L}{2,}|(?<![\p{L}\p{N}])[-−+]?\d+(?:[.,:/-]\d+)*|\b(?:nicht|kein(?:e|en|er|es|em)?|nie|niemals|ohne|not|no|never|without|cannot|can't|don't|doesn't|isn't)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Protected();
 
     private static string[] Split(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -48,7 +50,7 @@ public static partial class FormattingRules
     internal static List<Slot> Slots(string text, IReadOnlyList<string> vocabulary)
     {
         var tokens = Split(NormalizeSpacing(text));
-        var words = tokens.Select(x => x.Trim(Edges)).ToList();
+        var words = tokens.Select(x => x.Trim(SentenceMarks)).ToList();
         var kept = Enumerable.Range(0, tokens.Length).Where(i => words[i].Length > 0).ToList();
         if (kept.Count is 0 or > 256) throw Rejected();
         var spoken = kept.Where(i => !Removable.Contains(words[i].ToLowerInvariant()) || vocabulary.Any(v => v.Contains(words[i], StringComparison.OrdinalIgnoreCase))).ToList();
@@ -59,13 +61,14 @@ public static partial class FormattingRules
             var word = words[kept[k]];
             var trailing = tokens[kept[k]][(tokens[kept[k]].LastIndexOf(word, StringComparison.Ordinal) + word.Length)..];
             var mark = trailing.Length > 0 && ".,!?;:".Contains(trailing[0]) ? trailing[..1] : "";
-            var next = k + 1 < kept.Count ? words[kept[k + 1]].ToLowerInvariant() : null;
+            var next = k + 1 < kept.Count ? words[kept[k + 1]].Trim(Edges).ToLowerInvariant() : null;
             var variants = new List<string> { word };
             if (!IsLiteral(word))
             {
                 variants.Add(word.ToLowerInvariant());
-                variants.Add(char.ToUpperInvariant(word[0]) + word[1..]);
-                variants.Add(char.ToUpperInvariant(word[0]) + word[1..].ToLowerInvariant());
+                var first = word.TakeWhile(x => !char.IsLetter(x)).Count();
+                variants.Add(word[..first] + char.ToUpperInvariant(word[first]) + word[(first + 1)..]);
+                variants.Add(word[..first] + char.ToUpperInvariant(word[first]) + word[(first + 1)..].ToLowerInvariant());
             }
             slots.Add(new([.. variants.Distinct()], next is null ? mark : mark + " ", next is not null && mark == "," && Relatives.Contains(next)));
         }
@@ -90,6 +93,8 @@ public static partial class FormattingRules
         for (var i = 1; i < tokens.Length; i++)
         {
             var word = tokens[i].Trim(Edges);
+            // "Ich war da. dann ging ich": a breathing pause became a full stop.
+            if (word.Length > 0 && char.IsLower(word[0]) && ".!?".Contains(tokens[i - 1][^1]) && !Sentences.EndsWithAbbreviation(tokens[i - 1])) return true;
             if (word.Length > 1 && char.IsUpper(word[0]) && FunctionWords.Contains(word.ToLowerInvariant()) && !".!?:\"“”„".Contains(tokens[i - 1][^1])
                 && !(word == "MIT" && tokens[i - 1].ToLowerInvariant() is "am" or "vom" or "beim" or "das" or "zum")) return true;
         }
@@ -98,6 +103,10 @@ public static partial class FormattingRules
 
     private static List<string> ProtectedLiterals(string text) =>
         [.. Protected().Matches(text).Select(x => x.Value.ToLowerInvariant().Trim('.', ',', ';', '!', '?')).Order(StringComparer.Ordinal)];
+
+    /// <summary>Quotes, brackets, currency and other symbols in order. Only ordinary punctuation and dashes may change.</summary>
+    private static IEnumerable<char> Symbols(string text) => text.Where(x => "\"„“”«»()[]{}%&@#*/\\_§".Contains(x)
+        || char.GetUnicodeCategory(x) is System.Globalization.UnicodeCategory.CurrencySymbol or System.Globalization.UnicodeCategory.MathSymbol or System.Globalization.UnicodeCategory.OtherSymbol);
 
     private static List<string> PlainWords(string text)
     {
@@ -108,10 +117,9 @@ public static partial class FormattingRules
     public static string Validate(string output, string original, IReadOnlyList<string> vocabulary)
     {
         var result = output.Trim();
-        const string quotes = "\"„“”«»";
         if (result.Length == 0 || result.Contains("<|") || result.Contains("<think>")
             || !ProtectedLiterals(result).SequenceEqual(ProtectedLiterals(original))
-            || !result.Where(quotes.Contains).SequenceEqual(original.Where(quotes.Contains))
+            || !Symbols(result).SequenceEqual(Symbols(original))
             || vocabulary.Any(x => original.Contains(x, StringComparison.OrdinalIgnoreCase) && !result.Contains(x, StringComparison.OrdinalIgnoreCase))
             || !PlainWords(result).Where(x => !Removable.Contains(x)).SequenceEqual(PlainWords(original).Where(x => !Removable.Contains(x))))
             throw Rejected();
@@ -138,7 +146,7 @@ public static class FormattingWindow
         {
             added = FormattingRules.Atoms(next);
             spoken = FormattingRules.Atoms(input, 8192);
-            written = [.. FormattingRules.Atoms(previous.Output, 8192).Where(x => x != "-")];
+            written = [.. WithoutDashes(previous.Output)];
         }
         catch (VoiceException) { return null; }
         var available = maximumWords - added.Count;
@@ -149,7 +157,8 @@ public static class FormattingWindow
         {
             var start = range.Start.Value;
             if (start == 0) continue;
-            var tail = FormattingRules.Atoms(previous.Output[start..]).Count;
+            int tail;
+            try { tail = WithoutDashes(previous.Output[start..]).Count(); } catch (VoiceException) { continue; }
             if (tail > available) continue;
             var keep = written.Count - tail;
             // Find the same boundary in the recognised text; filler sounds may exist only there.
@@ -159,12 +168,13 @@ public static class FormattingWindow
                 if (matched == keep) { position = token.Index; break; }
                 var word = FormattingRules.Atoms(token.Value + " x")[0];
                 if (string.Equals(word, written[matched], StringComparison.OrdinalIgnoreCase)) matched++;
-                else if (!FormattingRules.Fillers.Contains(word.ToLowerInvariant())) return null;
+                else if (word != "-" && !FormattingRules.Fillers.Contains(word.ToLowerInvariant())) return null;
             }
             if (matched == keep && position > 0) return new(input[..position], previous.Output[..start], input[position..].Trim() + " " + next);
         }
         return null;
     }
+    private static IEnumerable<string> WithoutDashes(string text) => FormattingRules.Atoms(text, 8192).Where(x => x != "-");
 }
 
 /// <summary>Byte-level check of generated text against the allowed spellings and separators.</summary>

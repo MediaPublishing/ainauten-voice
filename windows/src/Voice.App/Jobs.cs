@@ -124,7 +124,7 @@ internal sealed class MeetingModel(AppModel app) : IDisposable
 
     public void Cancel()
     {
-        if (Phase == MeetingPhase.Recording) { Release(); microphone.Clear(); appSound.Clear(); Phase = MeetingPhase.Setup; Message = L10n.T("Die Aufnahme wurde verworfen.", "The recording was discarded."); Changed?.Invoke(); }
+        if (Phase == MeetingPhase.Recording) { Release(); lock (microphone) microphone.Clear(); lock (appSound) appSound.Clear(); Phase = MeetingPhase.Setup; Message = L10n.T("Die Aufnahme wurde verworfen.", "The recording was discarded."); Changed?.Invoke(); }
         else work?.Cancel();
     }
     public void Clear() { Notes = null; Title = ""; Message = ""; Phase = MeetingPhase.Setup; Changed?.Invoke(); }
@@ -150,6 +150,8 @@ internal sealed class FileQueue(AppModel app)
     public bool Busy => running;
     public ObservableCollection<FileJob> Jobs { get; } = [];
     public event Action? Changed;
+    /// <summary>Only the progress of one file moved.</summary>
+    public event Action<FileJob>? Progressed;
 
     public void Add(IEnumerable<string> paths)
     {
@@ -175,7 +177,7 @@ internal sealed class FileQueue(AppModel app)
                 if (app.Engine != EngineState.Ready || app.Speech is not { } speech) throw new VoiceException("Lade zuerst die Sprachmodelle.", "Download the speech models first.");
                 var languages = app.Settings.Languages;
                 var words = await Task.Run(async () => await LongTranscription.RunAsync(MediaFile.Decode(job.Path, MaximumSeconds, job.Cancel.Token), speech, languages,
-                    x => Dispatcher.UIThread.Post(() => { job.Progress = x; Changed?.Invoke(); }), job.Cancel.Token));
+                    x => Dispatcher.UIThread.Post(() => { job.Progress = x; Progressed?.Invoke(job); }), job.Cancel.Token));
                 var text = new DictionaryMatcher(app.Profile.Dictionary).Replace(ParagraphLayout.Apply(string.Join(' ', words.Select(x => x.Text)), TextStyle.Cleaned));
                 if (text.Length == 0) throw new VoiceException("In dieser Datei wurde keine Sprache erkannt.", "No speech was recognised in this file.");
                 app.FileHistory.Insert(new(Guid.NewGuid(), job.Name, text, DateTimeOffset.Now, job.Path));

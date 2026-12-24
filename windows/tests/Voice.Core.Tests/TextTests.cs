@@ -37,6 +37,11 @@ public class TextTests
     [InlineData("Das ist kein Test.", "das ist ein test", false)]
     [InlineData("Das ist ein Test. Viele Grüße", "das ist ein test", false)]
     [InlineData("Wir treffen uns um 14 Uhr.", "wir treffen uns um 15 uhr", false)]
+    [InlineData("Stand 2026 ist gut.", "(Stand 2026) ist gut", false)]
+    [InlineData("Der Verlust beträgt 50 €.", "der Verlust beträgt -50 €", false)]
+    [InlineData("Der Preis beträgt 50.", "der Preis beträgt 50 €", false)]
+    [InlineData("Er sagt „Hallo“.", "er sagt „Hallo“", true)]
+    [InlineData("Von 10 % auf 20 %.", "von 10 % auf 20 %", true)]
     public void Only_unchanged_wording_is_accepted(string output, string original, bool accepted)
     {
         if (accepted) Assert.Equal(output, FormattingRules.Validate(output, original, []));
@@ -58,6 +63,10 @@ public class TextTests
         }
         Assert.True(Accepts("hallo das ist schön", "Hallo, das ist schön."));
         Assert.True(Accepts("äh hallo du", "Hallo du"));
+        Assert.True(Accepts("der wert (stand 2026) ist \"gut\"", "Der Wert (Stand 2026) ist \"gut\"."));
+        Assert.False(Accepts("der wert (stand 2026)", "Der Wert Stand 2026"));
+        Assert.False(Accepts("minus -50 €", "Minus 50 €"));
+        Assert.False(Accepts("rufe foo() auf", "Rufe foo auf"));
         Assert.False(Accepts("hallo das ist schön", "Hallo, das war schön."));
         Assert.False(Accepts("hallo das ist schön", "Hallo, das ist"));
     }
@@ -92,5 +101,28 @@ public class TextTests
     {
         var segments = MeetingTranscription.Segments([new("Hallo.", 1, 1.5), new("Na", 5, 5.2), new("gut", 5.3, 5.6)], MeetingSource.File);
         Assert.Equal([(1, "Hallo."), (5, "Na gut")], segments.Select(x => (x.Start, x.Text)));
+    }
+
+    [Theory]
+    [InlineData("Ich war da. dann ging ich.", true)]
+    [InlineData("Wir treffen uns z.B. morgen.", false)]
+    [InlineData("Am 3. oder 4. Mai passt es.", false)]
+    public void Full_stop_before_a_small_letter_needs_the_model(string text, bool expected) => Assert.Equal(expected, FormattingRules.NeedsModel(text, TextStyle.Cleaned));
+
+    [Fact]
+    public void Dash_in_the_previous_section_does_not_repeat_words()
+    {
+        var before = "Das war der erste lange Satz von heute Morgen hier. Und das ist gut.";
+        var window = FormattingWindow.Continue(new(before, "Das war der erste lange Satz von heute Morgen hier. Und das - ist gut.", true), "weil es stimmt", 10);
+        Assert.NotNull(window);
+        Assert.Equal("Und das ist gut. weil es stimmt", window.Input);
+        Assert.Equal("Das war der erste lange Satz von heute Morgen hier. ", window.PrefixInput);
+    }
+
+    [Fact]
+    public void Vocabulary_names_the_written_form()
+    {
+        var matcher = new DictionaryMatcher([new() { Phrase = "voice app", Replacement = "die Voice App" }]);
+        Assert.Equal(["die Voice App"], matcher.Vocabulary("Starte die Voice App"));
     }
 }

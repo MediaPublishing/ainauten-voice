@@ -19,6 +19,7 @@ internal sealed class AppModel
     private Recording? recording;
     private bool starting;
     private bool stopRequested;
+    private bool handsFreeRequested;
     private bool cancelRequested;
     private CancellationTokenSource? download;
 
@@ -195,13 +196,19 @@ internal sealed class AppModel
     }
     public void CancelDownload() => download?.Cancel();
 
-    public void DisableSwissGerman(bool removeModel)
+    /// <summary>The model file must not disappear while something still uses it.</summary>
+    public bool SpeechBusy => IsRecording || processing.Count > 0 || Files.Busy || Meeting.Phase is MeetingPhase.Recording or MeetingPhase.Processing;
+
+    public async Task DisableSwissGermanAsync(bool removeModel)
     {
+        if (removeModel && SpeechBusy) { Show(NoticeKind.Warning, L10n.T("Es läuft noch eine Aufnahme oder Auswertung. Entferne das Modell danach.", "A recording or transcription is still running. Remove the model afterwards.")); return; }
         Settings.SwissGerman = false;
         Save();
         if (!removeModel) return;
-        swiss?.Dispose(); swiss = null;
-        Models.Remove(ModelGroups.SwissGerman);
+        var engine = swiss;
+        swiss = null;
+        try { await Task.Run(() => { engine?.Dispose(); Models.Remove(ModelGroups.SwissGerman); }); }
+        catch (Exception error) { Show(NoticeKind.Warning, L10n.Describe(error)); }
         Changed?.Invoke();
     }
 
@@ -214,8 +221,8 @@ internal sealed class AppModel
         switch (gesture)
         {
             case Gesture.Start: _ = StartAsync(false); break;
-            case Gesture.HandsFree: if (recording is not null) { recording.HandsFree = true; Changed?.Invoke(); } else _ = StartAsync(true); break;
-            case Gesture.Stop: _ = StopAsync(); break;
+            case Gesture.HandsFree: if (recording is not null) { recording.HandsFree = true; Changed?.Invoke(); } else if (starting) handsFreeRequested = true; else _ = StartAsync(true); break;
+            case Gesture.Stop: _ = StopAsync(true); break;
             case Gesture.Cancel: Cancel(); break;
             case Gesture.CopyLast: CopyLast(); break;
             case Gesture.PasteLast: _ = PasteLastAsync(); break;
@@ -240,17 +247,18 @@ internal sealed class AppModel
         if (!queue.HasCapacity) { hotkeys?.Reset(); Show(NoticeKind.Warning, L10n.T("Es warten schon viele Aufnahmen. Einen Moment bitte.", "Many recordings are waiting already. One moment please.")); return; }
         starting = true;
         if (hotkeys is not null) hotkeys.CancelEnabled = true;
-        stopRequested = cancelRequested = false;
+        stopRequested = cancelRequested = handsFreeRequested = false;
         Recording? current = null;
         try
         {
             var device = Settings.MicrophoneId;
-            var target = practice ? null : Task.Run(Automation.Capture);
+            var target = practice ? null : Task.Run(() => Automation.Capture());
             var recorder = await Task.Run(() => Microphones.Open(device));
             current = new() { Recorder = recorder, HandsFree = handsFree, Practice = practice };
             recorder.Samples += x => OnSamples(current, x);
             recorder.Stopped += error => Dispatcher.UIThread.Post(() => { if (recording == current && error is not null) _ = StopAsync(); });
             await Task.Run(recorder.Start);
+            current.HandsFree |= handsFreeRequested; // the second tap came while the microphone was starting
             recording = current;
             starting = false;
             if (cancelRequested) { Cancel(); return; }
@@ -267,7 +275,7 @@ internal sealed class AppModel
                 current.Early.Clear();
                 current.Pipeline = pipeline;
             }
-            if (stopRequested && recording == current) await StopAsync();
+            if (stopRequested && recording == current) await StopAsync(true);
         }
         catch (Exception error)
         {
@@ -301,15 +309,17 @@ internal sealed class AppModel
         });
     }
 
-    public async Task StopAsync()
+    /// <param name="shortcut">False when a button, the time limit or a lost microphone ends the recording. The shortcut must then start a new one.</param>
+    public async Task StopAsync(bool shortcut = false)
     {
         if (recording is not { } current) { stopRequested = starting; return; }
+        if (!shortcut) hotkeys?.Reset();
         if (current.Pipeline is not { } pipeline) { stopRequested = true; return; }
         recording = null;
+        processing.Add(pipeline);
         // The last syllable is still on its way through the sound driver.
         await Task.Delay(120);
-        await Task.Run(current.Recorder.Dispose);
-        processing.Add(pipeline);
+        try { await Task.Run(current.Recorder.Dispose); } catch (Exception) { }
         if (current.Practice) Practice.Process();
         AfterRecording();
         await queue.Enqueue(current.Samples, () => Dispatcher.UIThread.InvokeAsync(() => FinishAsync(current, pipeline)));
@@ -356,7 +366,9 @@ internal sealed class AppModel
                 Save();
                 return;
             }
-            var outcome = await Insertion.InsertAsync(result.Text, current.Target, Settings.ClipboardInsertion);
+            DeliveryOutcome outcome;
+            try { outcome = await Insertion.InsertAsync(result.Text, current.Target, Settings.ClipboardInsertion); }
+            catch (Exception error) { outcome = new(DeliveryStatus.Failed, L10n.Describe(error)); }
             Remember(result, outcome, current);
             if (outcome.ShouldShowRecovery) return;
             Show(outcome.Status == DeliveryStatus.Confirmed ? NoticeKind.Success : NoticeKind.Info, outcome.Status == DeliveryStatus.Confirmed ? L10n.T("Eingefügt", "Inserted") : L10n.T("Gesendet", "Sent"), 1.5);
@@ -405,13 +417,18 @@ internal sealed class AppModel
     public void CopyLast()
     {
         if (LastText() is not { } text) { Show(NoticeKind.Info, L10n.T("Es gibt noch kein Diktat.", "There is no dictation yet.")); return; }
-        WindowsClipboard.SetText(text, false);
-        Show(NoticeKind.Success, L10n.T("Kopiert", "Copied"), 1.5);
+        Copy(text);
+    }
+    /// <summary>For every copy button: says "Copied" only when Windows took the text.</summary>
+    public void Copy(string text)
+    {
+        if (WindowsClipboard.SetText(text, false) is not null) Show(NoticeKind.Success, L10n.T("Kopiert", "Copied"), 1.5);
+        else Show(NoticeKind.Warning, L10n.T("Kopieren hat nicht geklappt. Eine andere App blockiert die Zwischenablage.", "Copying did not work. Another app is blocking the clipboard."));
     }
     private async Task PasteLastAsync()
     {
         if (LastText() is not { } text) { Show(NoticeKind.Info, L10n.T("Es gibt noch kein Diktat.", "There is no dictation yet.")); return; }
-        var target = await Task.Run(Automation.Capture);
+        var target = await Task.Run(() => Automation.Capture());
         var outcome = await Insertion.InsertAsync(text, target, Settings.ClipboardInsertion);
         if (outcome.ShouldShowRecovery) Show(NoticeKind.Warning, outcome.Reason);
     }
@@ -436,8 +453,12 @@ internal sealed class AppModel
 
     public ImportResult ImportWispr(ImportPreview preview)
     {
+        // Checked on a copy first, so an import that does not fit changes nothing.
+        var candidate = ProfileStore.Copy(Profile);
+        var result = WisprImport.Apply(preview, candidate);
+        ProfileStore.Validate(candidate);
         store.SaveUndo(Profile);
-        var result = WisprImport.Apply(preview, Profile);
+        Profile = candidate;
         Save();
         return result;
     }
@@ -451,7 +472,10 @@ internal sealed class AppModel
         recording?.Recorder.Dispose();
         Task.Run(media.ResumeAsync).Wait(1000);
         Meeting.Dispose();
-        if (Settings.AutomaticUpdates) try { Updates.ApplyOnExit(); } catch (Exception) { }
+        // Also without automatic updates: whatever is downloaded here was requested by hand.
+        try { Updates.ApplyOnExit(); } catch (Exception) { }
+        // Quitting while the text model loads is no graphics card failure.
+        try { File.Delete(AppPaths.GpuMarker); } catch (Exception) { }
         History.Dispose();
     }
 }

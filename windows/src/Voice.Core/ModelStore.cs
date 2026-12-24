@@ -51,7 +51,7 @@ public sealed class ModelStore(string root, ModelManifest? manifest = null, Http
             Directory.CreateDirectory(root);
             long total = files.Sum(x => x.Size), completed = 0;
             var needed = files.Sum(x => Math.Max(0, x.Size - Math.Max(Length(PathOf(x.Path)), Length(PathOf(x.Path) + ".partial"))));
-            if (needed > 0 && new DriveInfo(Path.GetFullPath(root)).AvailableFreeSpace < needed + (512L << 20))
+            if (needed > 0 && FreeSpace(root) < needed + (512L << 20))
                 throw new VoiceException($"Nicht genug Speicherplatz. Bitte mindestens {(needed + (512L << 20)) / 1e9:0.0} GB freimachen.", $"Not enough disk space. Please free at least {(needed + (512L << 20)) / 1e9:0.0} GB.");
             foreach (var file in files)
             {
@@ -87,7 +87,7 @@ public sealed class ModelStore(string root, ModelManifest? manifest = null, Http
                 if (output.Length == file.Size) return partial;
                 using var request = new HttpRequestMessage(HttpMethod.Get, file.Url);
                 if (output.Length > 0) request.Headers.Range = new RangeHeaderValue(output.Length, null);
-                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
+                using var response = await Limited(x => client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, x), cancel);
                 response.EnsureSuccessStatusCode();
                 if (response.StatusCode != HttpStatusCode.PartialContent || response.Content.Headers.ContentRange?.From != output.Length) output.SetLength(0);
                 output.Position = output.Length;
@@ -95,11 +95,7 @@ public sealed class ModelStore(string root, ModelManifest? manifest = null, Http
                 var buffer = new byte[1 << 20];
                 while (true)
                 {
-                    using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-                    stall.CancelAfter(TimeSpan.FromSeconds(60));
-                    int read;
-                    try { read = await input.ReadAsync(buffer, stall.Token); }
-                    catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new HttpRequestException("stalled"); }
+                    var read = await Limited(x => input.ReadAsync(buffer, x).AsTask(), cancel);
                     if (read == 0) break;
                     if (output.Length + read > file.Size) throw new HttpRequestException("too large");
                     await output.WriteAsync(buffer.AsMemory(0, read), cancel);
@@ -114,6 +110,22 @@ public sealed class ModelStore(string root, ModelManifest? manifest = null, Http
                 await Task.Delay(TimeSpan.FromSeconds(1 << attempt), cancel);
             }
         }
+    }
+
+    /// <summary>A server that stops answering counts as a network failure, not as a cancelled download.</summary>
+    private static async Task<T> Limited<T>(Func<CancellationToken, Task<T>> work, CancellationToken cancel)
+    {
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        stall.CancelAfter(TimeSpan.FromSeconds(60));
+        try { return await work(stall.Token); }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new HttpRequestException("stalled"); }
+    }
+
+    /// <summary>Unknown for network folders. The download then simply fails when the disk is full.</summary>
+    private static long FreeSpace(string folder)
+    {
+        try { return new DriveInfo(Path.GetFullPath(folder)).AvailableFreeSpace; }
+        catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException) { return long.MaxValue; }
     }
 
     public void Remove(string group)

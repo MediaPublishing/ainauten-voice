@@ -39,7 +39,7 @@ internal sealed class MainWindow : Window
     {
         this.app = app;
         Title = "AInauten Voice";
-        Width = 1120; Height = 800; MinWidth = 700; MinHeight = 560;
+        Width = 1120; Height = 800; MinWidth = 700; MinHeight = 420;
         if (Screens.Primary is { } screen)
         {
             Width = Math.Clamp(screen.WorkingArea.Width / screen.Scaling - 40, MinWidth, Width);

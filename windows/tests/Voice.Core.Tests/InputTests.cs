@@ -120,4 +120,31 @@ public class InputTests
         Assert.True(pause.ShouldStop(0, 4.6));
         Assert.True(new PracticePause().ShouldStop(0, 15));
     }
+
+    [Fact]
+    public void Modifier_only_cancel_does_not_block_the_key_afterwards()
+    {
+        var m = new ShortcutMatcher { Enabled = true, CancelEnabled = true, Shortcuts = new() { Cancel = [new(null, Modifiers.Control | Modifiers.Shift)] } };
+        m.Handle(Ctrl, true, 0);
+        Assert.Equal(new(false, Gesture.Cancel), m.Handle(0xA0, true, 0));
+        Assert.False(m.Handle(0xA0, false, 0.1).Swallow);
+    }
+
+    [Fact]
+    public void Repeats_of_a_held_single_key_never_reach_the_app()
+    {
+        var m = new ShortcutMatcher { Enabled = true, Shortcuts = new() { Hold = [new(0x78, Modifiers.None)] } };
+        Assert.Equal(new(true, Gesture.Start), m.Handle(0x78, true, 0));
+        Assert.Equal(new(true), m.Handle(0x78, true, 0.5));
+        Assert.Equal(new(true, Gesture.Stop), m.Handle(0x78, false, 1));
+    }
+
+    [Fact]
+    public void Lock_screen_ends_a_held_recording_and_forgets_all_keys()
+    {
+        var m = new ShortcutMatcher { Enabled = true, Shortcuts = new() { Hold = [new(0x78, Modifiers.None)] } };
+        m.Handle(0x78, true, 0);
+        Assert.Equal(Gesture.Stop, m.Forget(2));
+        Assert.Equal(new(true, Gesture.Start), m.Handle(0x78, true, 5));
+    }
 }

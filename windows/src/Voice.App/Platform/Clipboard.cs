@@ -5,6 +5,7 @@ namespace AInauten.Voice.App.Platform;
 internal static class WindowsClipboard
 {
     private const uint UnicodeText = 13;
+    private const uint EnhancedMetafile = 14;
     private const long MaximumBackup = 64L << 20;
     public sealed record Backup(List<(uint Format, byte[] Data)> Formats);
 
@@ -24,15 +25,25 @@ internal static class WindowsClipboard
             long total = 0;
             for (uint format = Native.EnumClipboardFormats(0); format != 0; format = Native.EnumClipboardFormats(format))
             {
-                // Windows creates these again from the bitmap or metafile that is stored next to them.
-                if (format is 2 or 9 or 3 or 14 or 0x80 or 0x82 or 0x83 or 0x8E) continue;
+                // Windows creates these again: bitmap and palette from the DIB, the old metafile from the enhanced one.
+                if (format is 2 or 9 or 3) continue;
+                // Private to one program or a drawing handle: cannot be copied.
+                if (format is 0x80 or 0x82 or 0x83 or 0x8E or (>= 0x200 and <= 0x3FF)) return null;
                 var memory = Native.GetClipboardData(format);
                 if (memory == 0) return null;
+                if (format == EnhancedMetafile)
+                {
+                    var picture = new byte[Native.GetEnhMetaFileBits(memory, 0, null)];
+                    if (picture.Length == 0 || (total += picture.Length) > MaximumBackup || Native.GetEnhMetaFileBits(memory, (uint)picture.Length, picture) == 0) return null;
+                    formats.Add((format, picture));
+                    continue;
+                }
                 var size = Native.GlobalSize(memory);
                 total += (long)size;
                 if (total > MaximumBackup) return null;
                 var pointer = Native.GlobalLock(memory);
-                if (pointer == 0) { if (size == 0) continue; return null; }
+                // An empty format is a message of its own: password managers keep their text out of the history with one.
+                if (pointer == 0) { if (size != 0) return null; formats.Add((format, [])); continue; }
                 var data = new byte[size];
                 Marshal.Copy(pointer, data, 0, data.Length);
                 Native.GlobalUnlock(memory);
@@ -45,6 +56,13 @@ internal static class WindowsClipboard
 
     private static bool Put(uint format, ReadOnlySpan<byte> data)
     {
+        if (format == EnhancedMetafile)
+        {
+            var picture = Native.SetEnhMetaFileBits((uint)data.Length, data.ToArray());
+            if (picture == 0 || Native.SetClipboardData(format, picture) != 0) return picture != 0;
+            Native.DeleteEnhMetaFile(picture);
+            return false;
+        }
         var memory = Native.GlobalAlloc(2, (nuint)Math.Max(1, data.Length));
         if (memory == 0) return false;
         unsafe { data.CopyTo(new Span<byte>((void*)Native.GlobalLock(memory), data.Length)); }

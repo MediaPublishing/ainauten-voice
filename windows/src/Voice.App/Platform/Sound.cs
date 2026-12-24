@@ -174,9 +174,18 @@ internal sealed class AppAudio(uint process) : IRecorder
             ready.SetResult();
             var clock = Stopwatch.StartNew();
             long written = 0;
+            TimeSpan asleep = default, last = default;
+            long Due() => (long)((clock.Elapsed - asleep).TotalSeconds * Audio.Rate) - written;
+            void Silence(long count)
+            {
+                for (written += count; count > 0; count -= 10 * Audio.Rate) Samples?.Invoke(new float[Math.Min(count, 10 * Audio.Rate)]);
+            }
             while (!stop.IsCancellationRequested)
             {
                 Thread.Sleep(20);
+                // The PC was asleep. The microphone recorded nothing either, so this time does not count.
+                if (clock.Elapsed - last > TimeSpan.FromSeconds(10)) asleep += clock.Elapsed - last;
+                last = clock.Elapsed;
                 while (capture.GetNextPacketSize() > 0)
                 {
                     if (capture.GetBuffer(out var data, out var frames, out var flags, out _, out _) < 0) break;
@@ -184,15 +193,14 @@ internal sealed class AppAudio(uint process) : IRecorder
                     if ((flags & 2) == 0) Marshal.Copy(data, samples, 0, samples.Length);
                     capture.ReleaseBuffer(frames);
                     // A silent app sends no packets. Filling the gap keeps the time line in step with the microphone.
-                    var missing = (long)(clock.Elapsed.TotalSeconds * Audio.Rate) - written - frames;
-                    if (missing > Audio.Rate / 4) { Samples?.Invoke(new float[missing]); written += missing; }
+                    var missing = Due() - frames;
+                    if (missing > Audio.Rate / 4) Silence(missing);
                     Samples?.Invoke(samples);
                     written += frames;
                 }
             }
             client.Stop();
-            var rest = (long)(clock.Elapsed.TotalSeconds * Audio.Rate) - written;
-            if (rest > 0) Samples?.Invoke(new float[rest]);
+            Silence(Math.Max(0, Due()));
             Stopped?.Invoke(null);
         }
         catch (Exception error) { if (!ready.TrySetException(error)) Stopped?.Invoke(error); }

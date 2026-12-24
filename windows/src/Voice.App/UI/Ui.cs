@@ -172,8 +172,13 @@ internal static class Ui
         _ => "Chat",
     };
     public static readonly TextStyle[] Styles = [TextStyle.Cleaned, TextStyle.Email, TextStyle.Chat, TextStyle.Original];
-    public static string Duration(double seconds) => seconds < 60 ? L10n.T($"{seconds:0} Sek.", $"{seconds:0} sec") : seconds < 3600 ? L10n.T($"{seconds / 60:0} Min.", $"{seconds / 60:0} min")
-        : L10n.T($"{(int)(seconds / 3600)} Std. {seconds / 60 % 60:0} Min.", $"{(int)(seconds / 3600)} h {seconds / 60 % 60:0} min");
+    public static string Duration(double seconds)
+    {
+        // Rounded first, so that 59.7 minutes become one hour and not 60 minutes.
+        var (whole, minutes) = ((int)Math.Round(seconds), (int)Math.Round(seconds / 60));
+        return whole < 60 ? L10n.T($"{whole} Sek.", $"{whole} sec") : minutes < 60 ? L10n.T($"{minutes} Min.", $"{minutes} min")
+            : L10n.T($"{minutes / 60} Std. {minutes % 60} Min.", $"{minutes / 60} h {minutes % 60} min");
+    }
     public static string Bytes(long bytes) => bytes >= 1e9 ? (bytes / 1e9).ToString("0.0", L10n.Culture) + " GB" : (bytes / 1e6).ToString("0", L10n.Culture) + " MB";
     public static string Count(int value) => value.ToString("N0", L10n.Culture);
 }

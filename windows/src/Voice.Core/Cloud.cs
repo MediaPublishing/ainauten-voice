@@ -34,11 +34,10 @@ public static class CloudRecipient
 public sealed class CloudFormatter(string endpoint, string model, ISecretStore secrets, HttpMessageHandler? handler = null) : ITextFormatter
 {
     private const int MaximumBytes = 1024 * 1024;
-    private readonly HttpClient client = new(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
-    {
-        Timeout = TimeSpan.FromSeconds(10),
-        MaxResponseContentBufferSize = MaximumBytes,
-    };
+    // Shared, because every dictation has its own formatter.
+    private static readonly HttpClient Shared = Client(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
+    private readonly HttpClient client = handler is null ? Shared : Client(handler);
+    private static HttpClient Client(HttpMessageHandler handler) => new(handler) { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = MaximumBytes };
 
     public Task PrepareAsync(CancellationToken cancel) { AuthorizedKey(); return Task.CompletedTask; }
 

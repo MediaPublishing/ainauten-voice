@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace AInauten.Voice.App.UI;
 
@@ -14,6 +15,8 @@ internal sealed class ShortcutEditor : ContentControl
     private readonly int minimum;
     private string? prompt;
     private bool recording;
+    private Window? window;
+    private IDisposable? limit;
 
     public ShortcutEditor(AppModel app, List<Shortcut> shortcuts, int minimum = 0) { this.app = app; this.shortcuts = shortcuts; this.minimum = minimum; Build(); }
 
@@ -34,11 +37,15 @@ internal sealed class ShortcutEditor : ContentControl
         recording = true;
         prompt = L10n.T("Drücke jetzt die Tastenkombination", "Press the shortcut now");
         Build();
+        // While recording, no key reaches any app. That must end when the window is closed or nobody presses anything.
+        window = TopLevel.GetTopLevel(this) as Window;
+        if (window is not null) window.Deactivated += Deactivated;
+        limit = DispatcherTimer.RunOnce(Stop, TimeSpan.FromSeconds(15));
         app.RecordShortcut((shortcut, complete) =>
         {
+            if (!recording) return;
             if (!complete) { prompt = shortcut.Label + " …"; Build(); return; }
-            app.RecordShortcut(null);
-            recording = false;
+            End();
             var taken = app.Settings.Shortcuts.All().Any(x => x == shortcut);
             prompt = shortcut.Problem() ?? (taken && !shortcuts.Contains(shortcut) ? L10n.T($"{shortcut.Label} ist schon für eine andere Aktion vergeben.", $"{shortcut.Label} is already used for another action.") : null);
             if (prompt is null && !taken)
@@ -50,7 +57,16 @@ internal sealed class ShortcutEditor : ContentControl
             Build();
         });
     }
-    private void Stop() { app.RecordShortcut(null); recording = false; prompt = null; Build(); }
+    private void End()
+    {
+        app.RecordShortcut(null);
+        recording = false;
+        limit?.Dispose();
+        if (window is not null) window.Deactivated -= Deactivated;
+        window = null;
+    }
+    private void Deactivated(object? sender, EventArgs e) => Stop();
+    private void Stop() { End(); prompt = null; Build(); }
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { base.OnDetachedFromVisualTree(e); if (recording) Stop(); }
 }
 
@@ -65,10 +81,14 @@ internal abstract class StaticPage(AppModel app, MainWindow window) : PageView(a
 
 internal sealed class DictationPage(AppModel app, MainWindow window) : StaticPage(app, window)
 {
+    private ToggleSwitch? pause;
+    /// <summary>The tray menu can pause the shortcuts too.</summary>
+    public override void Refresh() { base.Refresh(); if (pause is not null) pause.IsChecked = App.Settings.ShortcutsPaused; }
     protected override Control Build()
     {
         var x = App.Settings;
         List<(string?, string)> microphones = [(null, L10n.T("Windows-Standard", "Windows default")), .. OperatingSystem.IsWindows() ? Microphones.List().Select(y => ((string?)y.Id, y.Name)) : []];
+        if (x.MicrophoneId is { } chosen && microphones.All(y => y.Item1 != chosen)) microphones.Add((chosen, L10n.T("Gewähltes Mikrofon (nicht verbunden)", "Chosen microphone (not connected)")));
         Control Keys(string title, string? detail, List<Shortcut> list, int minimum = 0) => Ui.Column(6, Ui.Text(title, weight: FontWeight.Medium), detail is null ? null : Ui.Muted(detail), new ShortcutEditor(App, list, minimum));
         return Ui.Column(22,
             Ui.Heading(L10n.T("Tastenkürzel", "Shortcuts")),
@@ -78,7 +98,7 @@ internal sealed class DictationPage(AppModel app, MainWindow window) : StaticPag
             Keys(L10n.T("Abbrechen", "Cancel"), L10n.T("Esc funktioniert während der Aufnahme immer.", "Esc always works while recording."), x.Shortcuts.Cancel),
             Keys(L10n.T("Letztes Diktat kopieren", "Copy last dictation"), null, x.Shortcuts.CopyLast),
             Keys(L10n.T("Letztes Diktat einfügen", "Paste last dictation"), null, x.Shortcuts.PasteLast),
-            Ui.Setting(L10n.T("Tastenkürzel pausieren", "Pause shortcuts"), null, Ui.Switch(x.ShortcutsPaused, y => { x.ShortcutsPaused = y; App.Save(); })),
+            Ui.Setting(L10n.T("Tastenkürzel pausieren", "Pause shortcuts"), null, pause = Ui.Switch(x.ShortcutsPaused, y => { if (x.ShortcutsPaused == y) return; x.ShortcutsPaused = y; App.Save(); })),
             Ui.Line(), Ui.Heading(L10n.T("Sprache", "Language")),
             Ui.Muted(L10n.T("Wähle nur Sprachen, die du wirklich sprichst. Das macht die Erkennung sicherer.", "Select only the languages you speak. This makes recognition more reliable.")),
             new LanguagePicker(App),
@@ -94,7 +114,7 @@ internal sealed class DictationPage(AppModel app, MainWindow window) : StaticPag
             Ui.Setting(L10n.T("Sprache der App", "App language"), null, Ui.Choice<string?>([(null, L10n.T("Wie Windows", "Same as Windows")), ("de", "Deutsch"), ("en", "English")], x.InterfaceLanguage, y =>
             {
                 x.InterfaceLanguage = y;
-                L10n.German = (y ?? System.Globalization.CultureInfo.InstalledUICulture.TwoLetterISOLanguageName) == "de";
+                L10n.German = (y ?? System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName) == "de";
                 App.Save();
                 Main.Navigate(Page.Dictation);
             })));
@@ -104,10 +124,19 @@ internal sealed class DictationPage(AppModel app, MainWindow window) : StaticPag
 internal sealed class LanguagePicker : ContentControl
 {
     private static readonly string[] Codes = "de en bg da et fi fr el it hr lv lt mt nl pl pt ro ru sk sl es sv cs uk hu".Split(' ');
+    private readonly AppModel app;
+    private Action build = () => { };
+    private List<string> shown = [];
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); app.Changed += Update; Update(); }
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { base.OnDetachedFromVisualTree(e); app.Changed -= Update; }
+    /// <summary>An import can change the languages.</summary>
+    private void Update() { if (!shown.SequenceEqual(app.Settings.Languages)) build(); }
     public LanguagePicker(AppModel app)
     {
+        this.app = app;
         void Build()
         {
+            shown = [.. app.Settings.Languages];
             Content = Ui.Wrap(Codes.Select(code =>
             {
                 var selected = app.Settings.Languages.Contains(code);
@@ -117,14 +146,15 @@ internal sealed class LanguagePicker : ContentControl
                 Avalonia.Automation.AutomationProperties.SetName(chip, name + (selected ? L10n.T(", ausgewählt", ", selected") : ""));
                 chip.Click += (_, _) =>
                 {
-                    if (selected && app.Settings.Languages.Count == 1) return;
-                    if (selected) app.Settings.Languages.Remove(code); else app.Settings.Languages.Add(code);
+                    if (selected && app.Settings.Languages.Distinct().Count() == 1) return;
+                    app.Settings.Languages.RemoveAll(x => x == code);
+                    if (!selected) app.Settings.Languages.Add(code);
                     app.Save();
-                    Build();
                 };
                 return (Control)chip;
             }));
         }
+        build = Build;
         Build();
     }
     /// <summary>Written out, because the names must not depend on the language of Windows.</summary>
@@ -166,7 +196,7 @@ internal sealed class SetupPage(AppModel app, MainWindow window) : PageView(app,
         if (App.Download is { } x)
             return Ui.Column(10, Ui.Progress((double)x.Done / Math.Max(1, x.Total)), Ui.Muted(L10n.T($"{Ui.Bytes(x.Done)} von {Ui.Bytes(x.Total)}", $"{Ui.Bytes(x.Done)} of {Ui.Bytes(x.Total)}")), Ui.Button(L10n.T("Anhalten", "Pause"), App.CancelDownload).With(y => y.HorizontalAlignment = HorizontalAlignment.Left));
         if (installed)
-            return Ui.Column(4, Ui.Text(App.Engine switch { EngineState.Ready => L10n.T("Die Spracherkennung ist bereit.", "Speech recognition is ready."), EngineState.Loading => L10n.T("Die Spracherkennung wird geladen.", "Speech recognition is loading."), _ => App.EngineError }), App.FormatterStatus == "" ? null : Ui.Muted(App.FormatterStatus));
+            return Ui.Column(4, Ui.Text(App.Engine switch { EngineState.Ready => L10n.T("Die Spracherkennung ist bereit.", "Speech recognition is ready."), EngineState.Loading => L10n.T("Die Spracherkennung wird geladen.", "Speech recognition is loading."), _ => App.EngineError }), App.Settings.CloudEnabled ? Ui.Muted(L10n.T("Die Textoptimierung läuft über deinen Cloud-Dienst.", "Text optimisation uses your cloud service.")) : App.FormatterStatus == "" ? null : Ui.Muted(App.FormatterStatus));
         return Ui.Column(10, Ui.Muted(L10n.T($"Einmaliger Download von {Ui.Bytes(App.Models.Size(ModelGroups.Standard))}. Danach arbeitet die App ohne Internet. Ein unterbrochener Download wird fortgesetzt.", $"One download of {Ui.Bytes(App.Models.Size(ModelGroups.Standard))}. After that the app works offline. An interrupted download continues where it stopped.")),
             App.DownloadError == "" ? null : Ui.Text(App.DownloadError, color: Palette.Warn),
             Ui.Button(L10n.T("Modelle laden", "Download models"), () => _ = App.DownloadModelsAsync(ModelGroups.Standard), Icons.Download, true).With(y => y.HorizontalAlignment = HorizontalAlignment.Left));
@@ -233,7 +263,7 @@ internal sealed class PrivacyPage(AppModel app, MainWindow window) : StaticPage(
         var x = App.Settings;
         return Ui.Column(22,
             Ui.Card(Ui.Column(6, Ui.Text(L10n.T("Audio verlässt deinen PC nie", "Audio never leaves your PC"), 14, weight: FontWeight.SemiBold),
-                Ui.Muted(L10n.T("Erkennung und Textoptimierung laufen lokal. Aufnahmen bleiben nur im Arbeitsspeicher und werden nach der Verarbeitung verworfen. Internet braucht die App nur für den Modell-Download und die Suche nach Updates.", "Recognition and text optimisation run locally. Recordings stay in memory and are discarded after processing. The app only uses the internet to download models and to check for updates.")))),
+                Ui.Muted(L10n.T("Die Erkennung läuft immer lokal, die Textoptimierung auch, solange du unten keinen Cloud-Dienst einschaltest. Aufnahmen bleiben nur im Arbeitsspeicher und werden nach der Verarbeitung verworfen. Internet braucht die App sonst nur für den Modell-Download und die Suche nach Updates.", "Recognition always runs locally, and so does text optimisation unless you turn on a cloud service below. Recordings stay in memory and are discarded after processing. Otherwise the app only uses the internet to download models and to check for updates.")))),
             Ui.Heading(L10n.T("Verlauf", "History")),
             Ui.Setting(L10n.T("Diktate im Verlauf speichern", "Save dictations to the history"), L10n.T("Nur Text, nur auf diesem PC. Vorhandene Einträge bleiben beim Ausschalten erhalten.", "Text only, only on this PC. Existing entries are kept when you turn this off."), Ui.Switch(x.HistoryEnabled, y => { x.HistoryEnabled = y; App.Save(); })),
             Ui.Setting(L10n.T("Verlauf zurücksetzen", "Reset history"), L10n.T("Verschiebt die Verlaufsdatei in den Windows-Papierkorb.", "Moves the history file to the Windows recycle bin."), Ui.Button(L10n.T("Zurücksetzen", "Reset"), async () =>
@@ -259,6 +289,7 @@ internal sealed class PrivacyPage(AppModel app, MainWindow window) : StaticPage(
 
 internal sealed class CloudPanel : ContentControl
 {
+    private static string Host(string address) => Uri.TryCreate(address, UriKind.Absolute, out var url) ? url.Host : address;
     public CloudPanel(AppModel app)
     {
         var x = app.Settings;
@@ -268,7 +299,8 @@ internal sealed class CloudPanel : ContentControl
         key.PasswordChar = '•';
         var error = new ContentControl();
         void Build() => Content = Ui.Column(12,
-            Ui.Muted(L10n.T("Ausgeschaltet. Auf Wunsch schickt die App den erkannten Text (nie Audio) an einen Dienst deiner Wahl, mit deinem eigenen Schlüssel. Der Dienst bekommt dann Diktat, kurzen Kontext und passende Wörterbucheinträge.", "Off by default. If you want, the app sends the recognised text (never audio) to a service of your choice, with your own key. The service then receives the dictation, short context and matching dictionary entries.")),
+            x.CloudEnabled ? Ui.Text(L10n.T($"Eingeschaltet: Jeder Diktattext geht an {Host(x.CloudEndpoint)}.", $"On: every dictation text goes to {Host(x.CloudEndpoint)}."), color: Palette.Warn) : Ui.Text(L10n.T("Ausgeschaltet", "Off")),
+            Ui.Muted(L10n.T("Auf Wunsch schickt die App den erkannten Text (nie Audio) an einen Dienst deiner Wahl, mit deinem eigenen Schlüssel. Der Dienst bekommt dann Diktat, kurzen Kontext und passende Wörterbucheinträge.", "If you want, the app sends the recognised text (never audio) to a service of your choice, with your own key. The service then receives the dictation, short context and matching dictionary entries.")),
             endpoint, model, key, error,
             Ui.Row(8, x.CloudEnabled ? Ui.Button(L10n.T("Cloud ausschalten", "Turn cloud off"), () => { x.CloudEnabled = false; CloudRecipient.Revoke(app.Secrets); app.Save(); Build(); }, primary: true)
                 : Ui.Button(L10n.T("Diesem Dienst Text senden", "Send text to this service"), async () =>
@@ -288,7 +320,7 @@ internal sealed class CloudPanel : ContentControl
                     catch (Exception problem) { error.Content = Ui.Text(L10n.Describe(problem), color: Palette.Warn); }
                     Build();
                 }),
-                Ui.Button(L10n.T("Schlüssel löschen", "Delete key"), () => { app.Secrets.Write(CloudRecipient.Key, null); x.CloudEnabled = false; app.Save(); Build(); })));
+                Ui.Button(L10n.T("Schlüssel löschen", "Delete key"), () => { app.Secrets.Write(CloudRecipient.Key, null); CloudRecipient.Revoke(app.Secrets); x.CloudEnabled = false; app.Save(); Build(); })));
         Build();
     }
 }
@@ -306,6 +338,10 @@ internal sealed class UpdatesPage(AppModel app, MainWindow window) : PageView(ap
 
 internal sealed class BetaPage(AppModel app, MainWindow window) : PageView(app, window)
 {
+    private async void Remove()
+    {
+        if (await Ui.Confirm(this, L10n.T("Zusatzmodell entfernen?", "Remove additional model?"), L10n.T("Für Schweizerdeutsch musst du es danach neu laden.", "You will have to download it again for Swiss German."), L10n.T("Entfernen", "Remove"))) await App.DisableSwissGermanAsync(true);
+    }
     public override void Refresh()
     {
         var installed = App.Models.Installed(ModelGroups.SwissGerman);
@@ -314,7 +350,7 @@ internal sealed class BetaPage(AppModel app, MainWindow window) : PageView(app, 
             App.Download is { } x ? Ui.Column(8, Ui.Progress((double)x.Done / Math.Max(1, x.Total)), Ui.Button(L10n.T("Anhalten", "Pause"), App.CancelDownload).With(y => y.HorizontalAlignment = HorizontalAlignment.Left)) : null,
             App.DownloadError == "" ? null : Ui.Text(App.DownloadError, color: Palette.Warn),
             App.Download is not null ? null : installed
-                ? Ui.Column(12, Ui.Setting(L10n.T("Schweizerdeutsch erkennen", "Recognise Swiss German"), null, Ui.Switch(App.Settings.SwissGerman, y => { if (y == App.Settings.SwissGerman) return; if (y) { App.Settings.SwissGerman = true; App.Save(); _ = App.LoadEnginesAsync(); } else App.DisableSwissGerman(false); })), Ui.Link(L10n.T("Zusatzmodell entfernen", "Remove additional model"), () => App.DisableSwissGerman(true)))
+                ? Ui.Column(12, Ui.Setting(L10n.T("Schweizerdeutsch erkennen", "Recognise Swiss German"), null, Ui.Switch(App.Settings.SwissGerman, y => { if (y == App.Settings.SwissGerman) return; if (y) { App.Settings.SwissGerman = true; App.Save(); _ = App.LoadEnginesAsync(); } else _ = App.DisableSwissGermanAsync(false); })), Ui.Link(L10n.T("Zusatzmodell entfernen", "Remove additional model"), Remove))
                 : Ui.Button(L10n.T("Zusatzmodell laden", "Download additional model"), () => _ = App.DownloadModelsAsync(ModelGroups.SwissGerman), Icons.Download, true).With(y => y.HorizontalAlignment = HorizontalAlignment.Left)));
     }
 }

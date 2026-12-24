@@ -29,7 +29,7 @@ internal sealed class ProtectedSecrets : ISecretStore
     }
     public void Write(string name, string? value)
     {
-        if (string.IsNullOrEmpty(value)) File.Delete(PathOf(name));
+        if (string.IsNullOrEmpty(value)) { if (File.Exists(PathOf(name))) File.Delete(PathOf(name)); }
         else AtomicFile.Write(PathOf(name), ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser));
     }
 }

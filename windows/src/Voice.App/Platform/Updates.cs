@@ -16,8 +16,16 @@ internal sealed class WindowsReleases() : GithubSource(Repository, null, false)
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("AInautenVoice", "1"));
         client.DefaultRequestHeaders.Accept.Add(new("application/vnd.github+json"));
-        using var json = JsonDocument.Parse(await client.GetStringAsync("https://api.github.com/repos/MediaPublishing/ainauten-voice/releases?per_page=100"));
-        return [.. json.RootElement.EnumerateArray()
+        // Many Mac releases can lie in front of the newest Windows release.
+        for (var page = 1; ; page++)
+        {
+            using var json = JsonDocument.Parse(await client.GetStringAsync($"https://api.github.com/repos/MediaPublishing/ainauten-voice/releases?per_page=100&page={page}"));
+            var found = Windows(json.RootElement);
+            if (found.Length > 0 || page == 5 || json.RootElement.GetArrayLength() < 100) return found;
+        }
+    }
+    private static GithubRelease[] Windows(JsonElement releases) =>
+        [.. releases.EnumerateArray()
             .Where(x => x.GetProperty("tag_name").GetString()!.StartsWith(TagPrefix, StringComparison.Ordinal) && !x.GetProperty("draft").GetBoolean() && !x.GetProperty("prerelease").GetBoolean())
             .Select(x => new GithubRelease
             {
@@ -30,7 +38,6 @@ internal sealed class WindowsReleases() : GithubSource(Repository, null, false)
                 })],
             })
             .OrderByDescending(x => x.PublishedAt)];
-    }
 }
 
 internal sealed class Updates

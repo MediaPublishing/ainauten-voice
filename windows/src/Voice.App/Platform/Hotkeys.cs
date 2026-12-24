@@ -17,6 +17,8 @@ internal sealed class Hotkeys : IDisposable
     private uint threadId;
     private nint hook;
     private int ticks;
+    private double lastTick;
+    private bool locked;
     /// <summary>While set, key presses go to the shortcut editor instead of to any app.</summary>
     private Action<Shortcut, bool>? recorder;
     private Modifiers recorded;
@@ -41,25 +43,35 @@ internal sealed class Hotkeys : IDisposable
     private void Run()
     {
         threadId = Native.GetCurrentThreadId();
-        hook = Native.SetWindowsHookEx(13, Marshal.GetFunctionPointerForDelegate(procedure), Native.GetModuleHandle(null), 0);
+        Install();
         started.SetResult(hook != 0);
         if (hook == 0) return;
-        Native.SetTimer(0, 0, 50, 0);
+        lastTick = Now;
+        Native.SetTimer(0, 0, 100, 0);
         while (Native.GetMessage(out var message, 0, 0, 0) > 0)
         {
             if (message.Id != Timer) continue;
             Gesture? result;
+            // No tick for a while means sleep. Windows may also have dropped the hook, so it is set again.
+            var asleep = Now - lastTick > 10;
+            lastTick = Now;
+            var check = ++ticks % 3 == 0;
+            var wasLocked = locked;
+            if (check) locked = Native.DesktopLocked();
+            if (asleep || wasLocked && !locked || hook == 0 && check) { Native.UnhookWindowsHookEx(hook); Install(); }
             lock (gate)
             {
-                result = matcher.Expire(Now);
+                result = asleep || locked != wasLocked ? matcher.Forget(Now) : matcher.Expire(Now);
                 // Swallowed keys never look pressed to Windows, so only modifiers can be checked here.
-                if (result is null && ++ticks % 5 == 0)
+                if (result is null && check)
                     result = matcher.Resync(key => key is not ((>= 0xA0 and <= 0xA5) or 0x5B or 0x5C) || Native.IsDown(key), Now);
             }
             if (result is { } x) gesture(x);
         }
         Native.UnhookWindowsHookEx(hook);
     }
+
+    private void Install() => hook = Native.SetWindowsHookEx(13, Marshal.GetFunctionPointerForDelegate(procedure), Native.GetModuleHandle(null), 0);
 
     private nint Handle(int code, nuint wParam, nint lParam)
     {
@@ -68,17 +80,15 @@ internal sealed class Hotkeys : IDisposable
         if (data.Extra == Native.InputMark) return Native.CallNextHookEx(hook, code, wParam, lParam);
         var pressed = wParam is 0x100 or 0x104;
         ShortcutMatcher.Result result;
-        Action<Shortcut, bool>? record;
         lock (gate)
         {
-            record = recorder;
-            result = record is null ? matcher.Handle((int)data.Key, pressed, Now) : new(true);
+            if (recorder is not null) { Capture(recorder, (int)data.Key, pressed); return 1; }
+            result = matcher.Handle((int)data.Key, pressed, Now);
         }
-        if (record is not null) { Capture(record, (int)data.Key, pressed); return 1; }
         if (result.Gesture is { } x)
         {
             // A lone Alt or Win release would open a menu, because the app never saw the key in between.
-            if (result.Swallow) Native.Send(Native.Key(0xE8, false), Native.Key(0xE8, true));
+            Native.Send(Native.Key(0xE8, false), Native.Key(0xE8, true));
             gesture(x);
         }
         return result.Swallow ? 1 : Native.CallNextHookEx(hook, code, wParam, lParam);

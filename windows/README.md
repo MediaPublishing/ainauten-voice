@@ -1,10 +1,10 @@
 # AInauten Voice für Windows
 
-Native Windows-App mit den Funktionen der Mac-Version. C# und .NET 10, Oberfläche mit Avalonia. Spracherkennung und Textoptimierung laufen lokal.
+Native Windows-App mit den Funktionen der Mac-Version. C# und .NET 10, Oberfläche mit Avalonia. Spracherkennung und Textoptimierung laufen lokal. Auf Wunsch übernimmt ein selbst gewählter Cloud-Dienst die Textoptimierung, er bekommt nur Text und nie Audio.
 
 ## Voraussetzungen
 
-Windows 10 ab Version 2004 oder Windows 11, 64 Bit (x64), mindestens 8 GB RAM (16 GB empfohlen) und rund 8 GB freier Speicher. Eine Grafikkarte mit Vulkan beschleunigt die Textoptimierung, nötig ist sie nicht.
+Windows 10 ab Version 2004 oder Windows 11, 64 Bit (x64), mindestens 8 GB RAM (16 GB empfohlen) und rund 8 GB freier Speicher. Eine eigene Version für ARM64 gibt es nicht. Eine Grafikkarte mit Vulkan beschleunigt die Textoptimierung, nötig ist sie nicht.
 
 ## Aufbau
 
@@ -35,7 +35,7 @@ Daten der installierten App liegen unter `%LOCALAPPDATA%\AInauten Voice Data`. U
 ## Veröffentlichen
 
 1. `Version` in `Directory.Build.props` erhöhen und `docs/releases/windows-<Version>.md` schreiben.
-2. Tag `windows-v<Version>` pushen. Der Workflow `windows.yml` testet, baut den Installer, installiert ihn probeweise und legt erst danach das GitHub-Release an.
+2. Tag `windows-v<Version>` pushen. Der Workflow `windows.yml` testet und baut den Installer. Danach baut ein eigener Job ohne die Testwerkzeuge neu, installiert dieses Ergebnis probeweise und legt erst dann das GitHub-Release an.
 
 Windows-Releases werden nie als „Latest“ markiert, damit der Mac-Download vorne bleibt. Die App sucht Updates nur unter Tags mit `windows-v`. Velopack vergleicht jedes Paket mit der Prüfsumme aus dem Release.
 

@@ -16,6 +16,9 @@ internal static partial class Native
     [StructLayout(LayoutKind.Explicit, Size = 40)] public struct Input { [FieldOffset(0)] public uint Type; [FieldOffset(8)] public KeyboardInput Keyboard; }
     [StructLayout(LayoutKind.Sequential)] public struct GuiThreadInfo { public int Size, Flags; public nint Active, Focus, Capture, MenuOwner, MoveSize, Caret; public int Left, Top, Right, Bottom; }
 
+    [StructLayout(LayoutKind.Sequential)] public struct Rectangle { public int Left, Top, Right, Bottom; }
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool GetWindowRect(nint window, out Rectangle bounds);
+
     public delegate nint HookProcedure(int code, nuint wParam, nint lParam);
 
     [LibraryImport("user32.dll", EntryPoint = "SetWindowsHookExW", SetLastError = true)] public static partial nint SetWindowsHookEx(int id, nint procedure, nint module, uint thread);
@@ -52,6 +55,21 @@ internal static partial class Native
     [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool GlobalUnlock(nint memory);
     [LibraryImport("kernel32.dll")] public static partial nuint GlobalSize(nint memory);
     [LibraryImport("kernel32.dll")] public static partial nint GlobalFree(nint memory);
+
+    [LibraryImport("gdi32.dll")] public static partial uint GetEnhMetaFileBits(nint picture, uint size, [Out] byte[]? data);
+    [LibraryImport("gdi32.dll")] public static partial nint SetEnhMetaFileBits(uint size, [In] byte[] data);
+    [LibraryImport("gdi32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool DeleteEnhMetaFile(nint picture);
+    [LibraryImport("user32.dll")] private static partial nint OpenInputDesktop(uint flags, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint access);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool CloseDesktop(nint desktop);
+
+    /// <summary>True on the lock screen, at a UAC prompt and at the sign-in screen, where no key reaches the hook.</summary>
+    public static bool DesktopLocked()
+    {
+        var desktop = OpenInputDesktop(0, false, 1);
+        if (desktop == 0) return true;
+        CloseDesktop(desktop);
+        return false;
+    }
 
     public static unsafe string? ProcessPath(uint process)
     {

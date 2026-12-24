@@ -4,7 +4,8 @@ $folder = Join-Path $env:LOCALAPPDATA 'AInautenVoice'
 $exe = Join-Path $folder 'current\AInautenVoice.exe'
 $setup = (Get-ChildItem $Releases -Filter '*Setup.exe').FullName
 
-Start-Process $setup -ArgumentList '--silent' -Wait
+$install = Start-Process $setup -ArgumentList '--silent' -Wait -PassThru
+if ($install.ExitCode -ne 0) { throw "The installer ended with code $($install.ExitCode)." }
 if (-not (Test-Path $exe)) { throw 'The app was not installed.' }
 Get-Process AInautenVoice -ErrorAction SilentlyContinue | Stop-Process -Force
 
@@ -23,9 +24,11 @@ $image.Save((Join-Path (Resolve-Path $Shots) 'installed.jpg'), [System.Drawing.I
 # A second start must bring up the first instance and end by itself.
 $second = Start-Process $exe -PassThru
 if (-not $second.WaitForExit(15000)) { throw 'A second instance kept running.' }
+if ($second.ExitCode -ne 0) { throw "The second start ended with code $($second.ExitCode)." }
 Stop-Process $app -Force
 
-Start-Process (Join-Path $folder 'Update.exe') -ArgumentList 'uninstall', '--silent' -Wait
+$remove = Start-Process (Join-Path $folder 'Update.exe') -ArgumentList 'uninstall', '--silent' -Wait -PassThru
+if ($remove.ExitCode -ne 0) { throw "Removing the app ended with code $($remove.ExitCode)." }
 Start-Sleep 3
 if (Test-Path $exe) { throw 'The app was not removed.' }
 Write-Output 'Installer check passed.'

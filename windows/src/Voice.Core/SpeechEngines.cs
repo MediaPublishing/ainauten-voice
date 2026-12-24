@@ -83,7 +83,9 @@ public sealed class ParakeetEngine(string folder, string activityModel, WhisperE
         finally { gate.Release(); }
         if (recovery is null || !recovery.Installed || !LanguageGuess.Contradicts(result.Text, languages)) return result;
         // Parakeet picks the language itself. When it clearly picked one that is not selected, a second model checks the audio.
-        var second = await recovery.TranscribeAsync(samples, languages, offset, cancel);
+        Transcript second;
+        try { second = await recovery.TranscribeAsync(samples, languages, offset, cancel); }
+        catch (Exception error) when (error is not OperationCanceledException) { return result; }
         return second.Words.Count == 0 || LanguageGuess.Contradicts(second.Text, languages) ? result : second;
     }
 
@@ -136,7 +138,7 @@ public sealed class WhisperEngine(string model, string activityModel, bool swiss
         try
         {
             if (factory is not null) return;
-            if (!Installed) throw new VoiceException("Das Zusatzmodell für Schweizerdeutsch fehlt.", "The additional Swiss German model is missing.");
+            if (!Installed || !File.Exists(activityModel)) throw new VoiceException("Das Zusatzmodell für Schweizerdeutsch fehlt.", "The additional Swiss German model is missing.");
             factory = await Task.Run(() => WhisperFactory.FromPath(model), cancel);
         }
         finally { gate.Release(); }
