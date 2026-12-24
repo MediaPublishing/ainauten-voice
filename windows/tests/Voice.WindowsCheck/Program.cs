@@ -72,8 +72,10 @@ Try("insert by typing", () =>
     var outcome = Insertion.InsertAsync("Getippt: äöüß €\nEnde.", Automation.Capture(), false).Result;
     return (outcome.Status == DeliveryStatus.Confirmed && Text()?.EndsWith("Getippt: äöüß €\nEnde.") == true, $"{outcome} text '{Text()}'");
 });
-Try("clipboard keeps empty formats and pictures", () =>
+Try("clipboard keeps privacy marks and pictures", () =>
 {
+    var marker = Native.RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing");
+    var marked = "not set";
     var data = new System.Windows.Forms.DataObject();
     data.SetText("geheim");
     var sta = new Thread(() =>
@@ -86,7 +88,9 @@ Try("clipboard keeps empty formats and pictures", () =>
         System.Windows.Forms.Clipboard.SetDataObject(data, true);
         if (Native.OpenClipboard(0))
         {
-            Native.SetClipboardData(Native.RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing"), Native.GlobalAlloc(2, 0));
+            // Programs set this mark with no data or with one byte. Windows does not accept every empty block.
+            foreach (var (flags, size) in new (uint, nuint)[] { (2, 0), (0x40, 0), (2, 1) })
+                if (Native.SetClipboardData(marker, Native.GlobalAlloc(flags, size)) != 0) { marked = $"{flags}/{size}"; break; }
             using var again = new Metafile(new MemoryStream(stream.ToArray()));
             Native.SetClipboardData(14, again.GetHenhmetafile());
             Native.CloseClipboard();
@@ -98,8 +102,8 @@ Try("clipboard keeps empty formats and pictures", () =>
     if (before is not null && own is { } sequence) WindowsClipboard.Restore(before, sequence);
     var after = WindowsClipboard.Save();
     string Names(WindowsClipboard.Backup? x) => x is null ? "none" : string.Join(' ', x.Formats.Select(y => $"{y.Format}:{y.Data.Length}"));
-    return (before is not null && after is not null && before.Formats.Any(x => x.Format == 14) && before.Formats.Any(x => x.Data.Length == 0)
-        && before.Formats.Select(x => x.Format).All(x => after.Formats.Any(y => y.Format == x)) && Clipboard() == "geheim", $"before {Names(before)} after {Names(after)}");
+    return (before is not null && after is not null && before.Formats.Any(x => x.Format == 14) && before.Formats.Any(x => x.Format == marker)
+        && before.Formats.Select(x => x.Format).All(x => after.Formats.Any(y => y.Format == x)) && Clipboard() == "geheim", $"marker {marker} {marked} before {Names(before)} after {Names(after)}");
 });
 Try("no insertion after the focus moved", () =>
 {
