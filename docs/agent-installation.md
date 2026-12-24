@@ -4,7 +4,7 @@ Für die normale Nutzung installierst du die veröffentlichte Beta. Du musst den
 
 ## Voraussetzungen
 
-Mac mit Apple Silicon (M1 oder neuer), macOS 14 oder neuer, mindestens 8 GB RAM; 16 GB empfohlen. Mindestens 8 GB freien Speicher für Modelle und Installation einplanen. Intel-Macs und andere Betriebssysteme werden nicht unterstützt.
+Mac mit Apple Silicon (M1 oder neuer), macOS 14 oder neuer, mindestens 8 GB RAM; 16 GB empfohlen. Mindestens 8 GB freien Speicher für Modelle und Installation einplanen. Intel-Macs werden nicht unterstützt. Für Windows gilt der [eigene Abschnitt](#windows).
 
 ## Auftrag an den Agent
 
@@ -37,3 +37,13 @@ Der öffentliche Download **0.1.21, Build 28** enthält den signierten Updater. 
 Apps ohne Updater, insbesondere die frühere Beta 0.1.1, Build 2, benötigen einmalig den aktuellen Installer. Ein Git-Push oder eine Änderung der Website allein verteilt kein Update; dafür wird ein geprüftes App-Paket im signierten Kanal veröffentlicht. App und Installer durchlaufen vor der Veröffentlichung Apples Notarisierung.
 
 Quellcode-Builds sind für Entwickler: siehe [native/README.md](../native/README.md). Sie können noch unveröffentlichte Funktionen enthalten und sind nicht mit der geprüften Download-Beta gleichzusetzen. Die Python-Werkzeuge dienen dem Build; Endnutzer benötigen keinen Python- oder Modellserver.
+
+## Windows
+
+Voraussetzungen: Windows 10 ab Version 2004 oder Windows 11, x64, 8 GB RAM (16 GB empfohlen), rund 8 GB freier Speicher.
+
+1. Das neueste Release mit einem Tag `windows-v…` unter https://github.com/MediaPublishing/ainauten-voice/releases öffnen. „Latest“ zeigt auf die Mac-Version.
+2. `AInautenVoice-win-Setup.exe` und `SHA256SUMS.txt` laden und die Prüfsumme mit `Get-FileHash` vergleichen. Bei Abweichung abbrechen.
+3. Der Installer ist noch nicht signiert. Die SmartScreen-Warnung bestätigt der Nutzer selbst. SmartScreen und Virenschutz nicht abschalten.
+4. Die App installiert sich nach `%LOCALAPPDATA%\AInautenVoice`. Den Datenordner `%LOCALAPPDATA%\AInauten Voice Data` bei Updates und Neuinstallationen unverändert lassen.
+5. Der Nutzer lädt in der Einrichtung die Modelle, prüft die Mikrofonfreigabe für Desktop-Apps und spricht das Probediktat.
