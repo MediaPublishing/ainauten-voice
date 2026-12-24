@@ -72,6 +72,10 @@ jobs:
           version="${GITHUB_REF_NAME#windows-v}"
           cd ../../releases
           sha256sum --text *Setup.exe *-full.nupkg releases.win.json | tee SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" *Setup.exe *-full.nupkg releases.win.json SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
-            --title "AInauten Voice für Windows $version (Beta)" --notes-file "$GITHUB_WORKSPACE/docs/releases/windows-$version.md"
+          title="AInauten Voice für Windows $version (Beta)"
+          notes="$GITHUB_WORKSPACE/docs/releases/windows-$version.md"
+          # The release exists already when the tag was made on the GitHub website. As a pre-release it stays hidden from the updater until all files are there.
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "$title" --notes-file "$notes"
+          gh release upload "$GITHUB_REF_NAME" *Setup.exe *-full.nupkg releases.win.json SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$title" --notes-file "$notes" --prerelease=false --latest=false
