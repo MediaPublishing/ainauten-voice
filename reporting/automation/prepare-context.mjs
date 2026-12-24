@@ -13,6 +13,8 @@ export const paths = {
 };
 export async function prepareContext(report, root) {
   validateReport(report);
+  // The source list below is the Mac app.
+  if(report.platform)throw new Error('unsupported_platform');
   const technical={...report,userInput:{description:'',contact:''}}, source={};
   const base=await realpath(root);
   for(const relative of paths[report.component]) {

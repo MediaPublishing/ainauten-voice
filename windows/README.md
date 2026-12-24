@@ -34,7 +34,7 @@ Daten der installierten App liegen unter `%LOCALAPPDATA%\AInauten Voice Data`. U
 
 ## Veröffentlichen
 
-1. `Version` in `Directory.Build.props` erhöhen und `docs/releases/windows-<Version>.md` schreiben.
+1. `Version` in `Directory.Build.props` erhöhen, in `reporting/worker.mjs` unter `RELEASED_WINDOWS_BUILDS` ergänzen und `docs/releases/windows-<Version>.md` schreiben. Den Fehlereingang vor dem Tag ausrollen, sonst lehnt er Feedback aus der neuen Version ab.
 2. Tag `windows-v<Version>` pushen. Der Workflow `windows.yml` testet und baut den Installer. Danach baut ein eigener Job ohne die Testwerkzeuge neu, installiert dieses Ergebnis probeweise und legt erst dann das GitHub-Release an.
 
 Windows-Releases werden nie als „Latest“ markiert, damit der Mac-Download vorne bleibt. Die App sucht Updates nur unter Tags mit `windows-v`. Velopack vergleicht jedes Paket mit der Prüfsumme aus dem Release.
@@ -42,7 +42,7 @@ Windows-Releases werden nie als „Latest“ markiert, damit der Mac-Download vo
 ## Unterschiede zur Mac-Version
 
 - **Keine Codesignatur.** Für Windows gibt es noch kein Zertifikat. SmartScreen warnt deshalb beim ersten Start des Installers.
-- **Fehlerberichte** gehen über ein öffentliches GitHub-Issue. Der private Eingang nimmt bisher nur Berichte der Mac-App an.
+- **Feedback und Fehlerberichte** gehen ab 0.1.2 aus der App an denselben privaten Eingang wie beim Mac, aber nur einzeln nach einem Klick auf Senden. Automatische Fehlerberichte und die Übernahme von Absturzdaten gibt es unter Windows nicht.
 - **Wispr-Import:** Datenbank und Einstellungen werden im selben Format wie auf dem Mac erwartet. Mit einer echten Windows-Installation von Wispr Flow ist das noch nicht geprüft.
 - **Sprachprüfung:** Whisper prüft nach, wenn der erkannte Text klar in einer nicht ausgewählten Sprache steht. Die zusätzliche Prüfung für Deutsch und Englisch der Mac-App fehlt.
 - **Lippenlesen** fehlt. Es ist auch auf dem Mac gesperrt.

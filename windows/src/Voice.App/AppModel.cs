@@ -33,6 +33,7 @@ internal sealed class AppModel
     public Updates Updates { get; } = new();
     public MeetingModel Meeting { get; }
     public FileQueue Files { get; }
+    public FeedbackModel Feedback { get; internal set; }
 
     public EngineState Engine { get; private set; }
     public string EngineError { get; private set; } = "";
@@ -85,6 +86,8 @@ internal sealed class AppModel
         L10n.German = (Settings.InterfaceLanguage ?? System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName) == "de";
         Meeting = new(this);
         Files = new(this);
+        Feedback = new(this);
+        if (ProfileRecovered) Feedback.Remember("settings", "settings_load_failed");
         if (!background) return;
         if (File.Exists(AppPaths.GpuMarker))
         {
@@ -146,7 +149,7 @@ internal sealed class AppModel
             else if (Settings.SwissGerman) { Settings.SwissGerman = false; Save(); }
             Engine = EngineState.Ready;
         }
-        catch (Exception error) { Engine = EngineState.Failed; EngineError = L10n.Describe(error); }
+        catch (Exception error) { Engine = EngineState.Failed; EngineError = L10n.Describe(error); Feedback.Remember("models", "model_load_failed"); }
         Changed?.Invoke();
         if (Engine == EngineState.Ready) await LoadFormatterAsync();
     }
@@ -164,7 +167,7 @@ internal sealed class AppModel
             await formatter.PrepareAsync(default);
             FormatterStatus = formatter.OnGpu ? L10n.T("Textoptimierung läuft auf der Grafikkarte", "Text optimisation runs on the graphics card") : L10n.T("Textoptimierung läuft auf dem Prozessor", "Text optimisation runs on the processor");
         }
-        catch (Exception error) { formatter?.Dispose(); formatter = null; FormatterStatus = L10n.Describe(error); }
+        catch (Exception error) { formatter?.Dispose(); formatter = null; FormatterStatus = L10n.Describe(error); Feedback.Remember("models", "model_load_failed"); }
         finally { File.Delete(AppPaths.GpuMarker); }
         Changed?.Invoke();
     }
@@ -377,10 +380,12 @@ internal sealed class AppModel
         catch (PartialDictationException partial) when (!current.Practice)
         {
             // An incomplete text is never inserted.
+            Feedback.Remember("recognition", "processing_failed");
             Remember(partial.Result, new(DeliveryStatus.NotAttempted, L10n.Describe(partial)), current);
         }
         catch (Exception error)
         {
+            Feedback.Remember("recognition", "processing_failed");
             if (current.Practice) Practice.Fail(L10n.Describe(error));
             Show(NoticeKind.Warning, L10n.Describe(error));
         }
@@ -445,7 +450,7 @@ internal sealed class AppModel
             var version = await Updates.CheckAsync();
             UpdateStatus = version is null ? L10n.T("Du hast die neueste Version.", "You have the latest version.") : L10n.T($"Version {version} ist geladen und wird beim Beenden installiert.", $"Version {version} is downloaded and will be installed when you quit.");
         }
-        catch (Exception error) { UpdateStatus = L10n.Describe(error); }
+        catch (Exception error) { UpdateStatus = L10n.Describe(error); if (manual) Feedback.Remember("updates", "update_failed"); }
         Changed?.Invoke();
     }
 
