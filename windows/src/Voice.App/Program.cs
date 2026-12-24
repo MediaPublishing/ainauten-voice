@@ -88,7 +88,7 @@ internal sealed class VoiceApp : Application
                     Item(model.Settings.ShortcutsPaused ? L10n.T("Tastenkürzel fortsetzen", "Resume shortcuts") : L10n.T("Tastenkürzel pausieren", "Pause shortcuts"), () => { model.Settings.ShortcutsPaused = !model.Settings.ShortcutsPaused; model.Save(); }),
                     new NativeMenuItemSeparator(),
                     Item(L10n.T("Einstellungen", "Settings"), () => Open(Page.Dictation)),
-                    Item(L10n.T("Beenden", "Quit"), Quit),
+                    Item(L10n.T("Beenden", "Quit"), () => _ = QuitAsync()),
                 },
             };
         }
@@ -96,6 +96,21 @@ internal sealed class VoiceApp : Application
         Menu();
         model.Changed += () => { if (state != (state = (model.Settings.ShortcutsPaused, L10n.German))) Menu(); };
         TrayIcon.SetIcons(this, [tray]);
+    }
+
+    /// <summary>Asks first when a meeting, a file or a dictation would be lost.</summary>
+    public async Task QuitAsync(Action? beforeExit = null)
+    {
+        if (model!.Meeting.Unsaved || model.Files.Busy || model.IsRecording || model.ProcessingCount > 0)
+        {
+            Open(null);
+            if (!await Ui.Confirm(window!, L10n.T("Trotzdem beenden?", "Quit anyway?"), model.Meeting.Unsaved
+                    ? L10n.T("Dein Meeting ist noch nicht exportiert. Beim Beenden gehen Aufnahme und Transkript verloren.", "Your meeting has not been exported. Quitting discards the recording and the transcript.")
+                    : L10n.T("Es läuft noch eine Aufnahme oder Auswertung. Sie geht beim Beenden verloren.", "A recording or transcription is still running. Quitting discards it."),
+                L10n.T("Verwerfen und beenden", "Discard and quit"))) return;
+        }
+        beforeExit?.Invoke();
+        Quit();
     }
 
     public static void Quit() => (Current!.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();

@@ -132,6 +132,16 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task One_bad_section_does_not_lose_the_whole_recording()
+    {
+        var samples = Enumerable.Range(0, 130 * Audio.Rate).Select(i => 0.1f * MathF.Sin(i * 0.05f)).ToArray();
+        var words = await LongTranscription.RunAsync(samples, new FakeSpeech(130, failAfter: 2), ["de"], _ => { }, default);
+        Assert.Contains(words, x => x.Text == "wort5");
+        Assert.Contains(words, x => x.Text is "[Abschnitt nicht erkannt]" or "[section not recognised]");
+        await Assert.ThrowsAsync<VoiceException>(() => LongTranscription.RunAsync(samples, new FakeSpeech(130, failAfter: 0), ["de"], _ => { }, default));
+    }
+
+    [Fact]
     public void Words_at_a_cut_are_neither_lost_nor_doubled()
     {
         // First pass: "Monat" is cut off and lies behind the cut at 14 s. Second pass: it starts slightly earlier.

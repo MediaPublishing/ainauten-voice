@@ -328,8 +328,9 @@ internal sealed class MeetingsPage(AppModel app, MainWindow window) : PageView(a
     }
     private Control Recording() => Ui.Card(Ui.Column(16, Ui.Row(12, Ui.Icon(Icons.Mic, 20, Palette.Accent), Ui.Text(MeetingNotes.Timestamp((int)App.Meeting.Elapsed.TotalSeconds), 28, weight: FontWeight.Bold)),
         Ui.Muted(App.Meeting.RecordsApp ? L10n.T("Mikrofon und App-Ton werden aufgenommen", "Recording microphone and app sound") : L10n.T("Mikrofon wird aufgenommen", "Recording microphone")),
-        Ui.Row(8, Ui.Button(L10n.T("Beenden und auswerten", "Stop and transcribe"), () => _ = App.Meeting.StopAsync(), Icons.Square, true), Ui.Button(L10n.T("Verwerfen", "Discard"), App.Meeting.Cancel))));
-    private Control Processing() => Ui.Card(Ui.Column(14, Ui.Heading(L10n.T("Transkript wird erstellt", "Creating transcript")), Ui.Progress(App.Meeting.Progress), Ui.Muted($"{App.Meeting.Progress:P0}"), Ui.Button(L10n.T("Abbrechen", "Cancel"), App.Meeting.Cancel)));
+        Ui.Row(8, Ui.Button(L10n.T("Beenden und auswerten", "Stop and transcribe"), () => _ = App.Meeting.StopAsync(), Icons.Square, true), Ui.Button(L10n.T("Verwerfen", "Discard"), Discard))));
+    private async void Discard() { if (await Ui.Confirm(this, L10n.T("Aufnahme verwerfen?", "Discard recording?"), L10n.T("Sie lässt sich nicht wiederherstellen.", "It cannot be restored."), L10n.T("Verwerfen", "Discard"))) App.Meeting.Cancel(); }
+    private Control Processing() => Ui.Card(Ui.Column(14, Ui.Heading(L10n.T("Transkript wird erstellt", "Creating transcript")), Ui.Progress(App.Meeting.Progress), Ui.Muted($"{App.Meeting.Progress:P0}"), Ui.Button(L10n.T("Abbrechen", "Cancel"), Discard)));
 
     private Control Done()
     {
@@ -361,7 +362,7 @@ internal sealed class MeetingsPage(AppModel app, MainWindow window) : PageView(a
     {
         var name = string.Concat((App.Meeting.Title == "" ? "Meeting" : App.Meeting.Title).Split(Path.GetInvalidFileNameChars()));
         if (await Ui.SaveFile(this, name + ".md") is not { } path) return;
-        try { AtomicFile.Write(path, System.Text.Encoding.UTF8.GetBytes(App.Meeting.Notes!.Markdown(App.Meeting.Title))); App.Show(NoticeKind.Success, L10n.T("Gespeichert", "Saved")); }
+        try { AtomicFile.Write(path, System.Text.Encoding.UTF8.GetBytes(App.Meeting.Notes!.Markdown(App.Meeting.Title))); App.Meeting.Exported = true; App.Show(NoticeKind.Success, L10n.T("Gespeichert", "Saved")); }
         catch (Exception error) { App.Show(NoticeKind.Warning, L10n.Describe(error)); }
     }
 }

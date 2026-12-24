@@ -14,6 +14,7 @@ internal sealed class MeetingModel(AppModel app) : IDisposable
     private readonly List<IRecorder> recorders = [];
     private CancellationTokenSource? work;
     private DateTime started;
+    private bool starting;
     private DispatcherTimer? clock;
 
     public MeetingPhase Phase { get; private set; }
@@ -22,6 +23,9 @@ internal sealed class MeetingModel(AppModel app) : IDisposable
     public string Title { get; set; } = "";
     public MeetingNotes? Notes { get; private set; }
     public bool RecordsApp { get; private set; }
+    /// <summary>Quitting now would lose a recording or a transcript that was not exported.</summary>
+    public bool Unsaved => Phase is MeetingPhase.Recording or MeetingPhase.Processing || Phase == MeetingPhase.Done && !Exported;
+    public bool Exported { get; set; }
     public TimeSpan Elapsed => DateTime.UtcNow - started;
     public event Action? Changed;
 
@@ -35,7 +39,8 @@ internal sealed class MeetingModel(AppModel app) : IDisposable
 
     public async Task StartAsync(uint? process)
     {
-        if (Phase is MeetingPhase.Recording or MeetingPhase.Processing || !Ready()) return;
+        if (starting || Phase is MeetingPhase.Recording or MeetingPhase.Processing || !Ready()) return;
+        starting = true;
         Message = "";
         microphone.Clear(); appSound.Clear();
         try
@@ -57,6 +62,7 @@ internal sealed class MeetingModel(AppModel app) : IDisposable
             clock.Start();
         }
         catch (Exception error) { Release(); Message = L10n.Describe(Microphones.Explain(error)); }
+        starting = false;
         Changed?.Invoke();
     }
 
@@ -82,7 +88,7 @@ internal sealed class MeetingModel(AppModel app) : IDisposable
 
     public async Task ImportAsync(string path)
     {
-        if (Phase is MeetingPhase.Recording or MeetingPhase.Processing || !Ready()) return;
+        if (starting || Phase is MeetingPhase.Recording or MeetingPhase.Processing || !Ready()) return;
         Phase = MeetingPhase.Processing;
         Progress = 0;
         Message = "";
@@ -107,6 +113,7 @@ internal sealed class MeetingModel(AppModel app) : IDisposable
             }
             if (segments.Count == 0) throw new VoiceException("Es wurde keine Sprache erkannt.", "No speech was recognised.");
             Notes = new(segments);
+            Exported = false;
             Phase = MeetingPhase.Done;
         }
         catch (OperationCanceledException) { Phase = MeetingPhase.Setup; Message = L10n.T("Abgebrochen. Die Aufnahme wurde verworfen.", "Cancelled. The recording was discarded."); }
@@ -140,6 +147,7 @@ internal sealed class FileQueue(AppModel app)
 {
     private const int Limit = 32, MaximumSeconds = 20 * 60;
     private bool running;
+    public bool Busy => running;
     public ObservableCollection<FileJob> Jobs { get; } = [];
     public event Action? Changed;
 

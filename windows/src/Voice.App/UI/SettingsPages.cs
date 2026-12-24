@@ -300,7 +300,7 @@ internal sealed class UpdatesPage(AppModel app, MainWindow window) : PageView(ap
         Ui.Setting(L10n.T("Automatisch aktualisieren", "Update automatically"), L10n.T("Sucht zweimal am Tag bei GitHub nach einer neuen Version und installiert sie beim Beenden.", "Checks GitHub twice a day for a new version and installs it when you quit."), Ui.Switch(App.Settings.AutomaticUpdates, x => { App.Settings.AutomaticUpdates = x; App.Save(); })),
         App.UpdateStatus == "" ? null : Ui.Text(App.UpdateStatus),
         Ui.Row(8, App.Updates.Ready is null ? Ui.Button(L10n.T("Jetzt suchen", "Check now"), () => _ = App.CheckForUpdatesAsync(true), Icons.RefreshCw)
-            : Ui.Button(L10n.T("Installieren und neu starten", "Install and restart"), () => { App.Updates.ApplyAndRestart(); VoiceApp.Quit(); }, Icons.RefreshCw, true),
+            : Ui.Button(L10n.T("Installieren und neu starten", "Install and restart"), () => _ = ((VoiceApp)Application.Current!).QuitAsync(App.Updates.ApplyAndRestart), Icons.RefreshCw, true),
             Ui.Button(L10n.T("Versionshinweise", "Release notes"), () => Shell.Open(WindowsReleases.Repository + "/releases"), Icons.ExternalLink), Ui.Button(L10n.T("Lizenzen", "Licences"), () => Shell.Open(Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.txt")), Icons.FileText)));
 }
 

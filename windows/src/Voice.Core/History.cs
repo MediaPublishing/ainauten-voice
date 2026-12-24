@@ -166,7 +166,13 @@ public sealed record AudioFileEntry(Guid Id, string Name, string Text, DateTimeO
 public sealed class AudioFileHistory(string path)
 {
     public List<AudioFileEntry> Entries() => File.Exists(path) ? JsonSerializer.Deserialize<List<AudioFileEntry>>(File.ReadAllBytes(path), ProfileStore.Json) ?? [] : [];
-    public void Insert(AudioFileEntry entry) => Write([entry, .. Entries().Where(x => x.Id != entry.Id)]);
+    public void Insert(AudioFileEntry entry)
+    {
+        List<AudioFileEntry> before;
+        try { before = Entries(); }
+        catch (JsonException) { File.Move(path, path + "." + Guid.NewGuid().ToString("N") + ".damaged"); before = []; }
+        Write([entry, .. before.Where(x => x.Id != entry.Id)]);
+    }
     public void Remove(Guid id) => Write([.. Entries().Where(x => x.Id != id)]);
     private void Write(List<AudioFileEntry> entries) => AtomicFile.Write(path, JsonSerializer.SerializeToUtf8Bytes(entries, ProfileStore.Json));
 }

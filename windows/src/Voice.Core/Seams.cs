@@ -123,14 +123,29 @@ public static class LongTranscription
         await speech.PrepareAsync(cancel);
         var words = new List<TranscriptWord>();
         IReadOnlyList<Seams.Word> previous = [];
+        Exception? failure = null;
+        var recognised = false;
         foreach (var block in AudioBlocks.Plan(samples, 25, 2))
         {
             cancel.ThrowIfCancellationRequested();
             if (Audible(samples, block) is var (start, end))
             {
                 var pcm = samples[start..end];
-                var section = pcm.Length < Audio.MinimumSamples ? Transcript.Empty
-                    : await speech.TranscribeAsync(pcm, languages, (double)start / Audio.Rate, cancel);
+                Transcript section;
+                try
+                {
+                    section = pcm.Length < Audio.MinimumSamples ? Transcript.Empty : await speech.TranscribeAsync(pcm, languages, (double)start / Audio.Rate, cancel);
+                    recognised = true;
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    // One bad section must not throw away a whole meeting. The gap stays visible in the text.
+                    failure = error;
+                    words.Add(new(L10n.T("[Abschnitt nicht erkannt]", "[section not recognised]"), (double)block.CommitStart / Audio.Rate, (double)block.CommitEnd / Audio.Rate));
+                    previous = [];
+                    progress((double)block.CommitEnd / samples.Length);
+                    continue;
+                }
                 // The last block also owns a time stamp that was rounded beyond its end.
                 var upper = block.CommitEnd == samples.Length ? double.MaxValue : (double)block.CommitEnd / Audio.Rate;
                 var selection = Seams.Select(section, (double)block.CommitStart / Audio.Rate, upper, previous);
@@ -140,7 +155,7 @@ public static class LongTranscription
             else previous = [];
             progress((double)block.CommitEnd / samples.Length);
         }
-        return words;
+        return failure is not null && !recognised ? throw failure : words;
     }
 
     /// <summary>Skips digital silence at the edges and keeps half a second around soft speech.</summary>

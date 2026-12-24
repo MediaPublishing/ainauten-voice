@@ -23,7 +23,7 @@ internal static class Insertion
         for (var i = 0; i < 75 && ModifierKeys.Any(Native.IsDown); i++) await Task.Delay(20);
         if (ModifierKeys.Any(Native.IsDown)) return NotAttempted("Eine Taste wurde noch gedrückt gehalten.", "A key was still held down.");
         var now = Automation.Capture();
-        if (now is null || now.Window != target.Window || now.Process != target.Process || target.Element is not null && now.Element is not null && now.Element != target.Element)
+        if (now is null || now.Window != target.Window || now.Process != target.Process || target.Element is not null && now.Element != target.Element)
             return NotAttempted("Das Textfeld ist nicht mehr aktiv.", "The text field is no longer active.");
         if (now.Password) return NotAttempted("In Passwortfelder wird nie eingefügt.", "Text is never inserted into password fields.");
 
@@ -34,7 +34,12 @@ internal static class Insertion
         uint? sequence = null;
         if (backup is not null && (sequence = WindowsClipboard.SetText(text, true)) is not null)
             sent = Native.Send(Native.Key(0xA2, false), Native.Key(0x56, false), Native.Key(0x56, true), Native.Key(0xA2, true));
-        else sent = await TypeAsync(text, target.Window);
+        else
+        {
+            // Windows may have emptied the clipboard before it refused the text.
+            if (backup is not null) WindowsClipboard.Restore(backup, WindowsClipboard.Sequence);
+            sent = await TypeAsync(text, target.Window);
+        }
         if (!sent)
         {
             if (sequence is { } unused) WindowsClipboard.Restore(backup!, unused);
@@ -42,11 +47,11 @@ internal static class Insertion
         }
 
         var confirmed = false;
+        // A slow app reads the clipboard late. Restoring it too early would paste the old content.
         for (var i = 0; i < 8 && !confirmed; i++)
         {
-            await Task.Delay(i < 4 ? 60 : 150);
-            if (before is null) { if (i >= 5) break; continue; }
-            confirmed = Automation.FocusedText() is { } after && Confirms(before, after, text);
+            await Task.Delay(i < 4 ? 60 : 200);
+            confirmed = before is not null && Automation.FocusedText() is { } after && Confirms(before, after, text);
         }
         if (sequence is { } own) WindowsClipboard.Restore(backup!, own);
         return confirmed ? new(DeliveryStatus.Confirmed, "", true)

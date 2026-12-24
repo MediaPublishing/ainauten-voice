@@ -70,27 +70,32 @@ internal sealed class MediaPause
 {
 #if WINDOWS
     private readonly List<Windows.Media.Control.GlobalSystemMediaTransportControlsSession> paused = [];
+    // A short recording can end while the pause is still on its way. Resuming then waits for it.
+    private readonly SemaphoreSlim gate = new(1, 1);
     public async Task PauseAsync()
     {
+        await gate.WaitAsync();
         try
         {
             var manager = await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
             foreach (var session in manager.GetSessions())
                 if (session.GetPlaybackInfo()?.PlaybackStatus == Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing && await session.TryPauseAsync())
-                    lock (paused) paused.Add(session);
+                    paused.Add(session);
         }
         catch (Exception) { }
+        finally { gate.Release(); }
     }
     public async Task ResumeAsync()
     {
-        List<Windows.Media.Control.GlobalSystemMediaTransportControlsSession> mine;
-        lock (paused) { mine = [.. paused]; paused.Clear(); }
-        foreach (var session in mine)
+        await gate.WaitAsync();
+        foreach (var session in paused)
             try
             {
                 if (session.GetPlaybackInfo()?.PlaybackStatus == Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused) await session.TryPlayAsync();
             }
             catch (Exception) { }
+        paused.Clear();
+        gate.Release();
     }
 #else
     public Task PauseAsync() => Task.CompletedTask;

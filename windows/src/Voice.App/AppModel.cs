@@ -258,6 +258,7 @@ internal sealed class AppModel
             if (practice) Practice.Begin();
             Changed?.Invoke();
             if (target is not null) current.Target = await target;
+            if (recording != current) return; // cancelled in the meantime
             current.Style = Settings.StyleFor(current.Target?.App);
             var pipeline = new DictationPipeline(Speech!, FormatterFor(), current.Style, Profile.Dictionary, Settings.Languages);
             lock (current)
@@ -448,7 +449,7 @@ internal sealed class AppModel
     {
         hotkeys?.Dispose();
         recording?.Recorder.Dispose();
-        _ = media.ResumeAsync();
+        Task.Run(media.ResumeAsync).Wait(1000);
         Meeting.Dispose();
         if (Settings.AutomaticUpdates) try { Updates.ApplyOnExit(); } catch (Exception) { }
         History.Dispose();

@@ -37,6 +37,7 @@ internal sealed class Updates
 {
     private readonly UpdateManager? manager = VelopackLocator.IsCurrentSet ? new(new WindowsReleases()) : null;
     private UpdateInfo? found;
+    private bool applying;
     public bool Installed => manager?.IsInstalled == true;
     public string Version => manager?.CurrentVersion?.ToString() ?? typeof(Updates).Assembly.GetName().Version!.ToString(3);
     public string? Ready { get; private set; }
@@ -50,6 +51,11 @@ internal sealed class Updates
         await manager.DownloadUpdatesAsync(found);
         return Ready = found.TargetFullRelease.Version.ToString();
     }
-    public void ApplyOnExit() { if (Ready is not null) manager!.WaitExitThenApplyUpdates(found!.TargetFullRelease, silent: true, restart: false); }
-    public void ApplyAndRestart() { if (Ready is not null) manager!.WaitExitThenApplyUpdates(found!.TargetFullRelease, silent: true, restart: true); }
+    public void ApplyOnExit() { if (Ready is not null && !applying) manager!.WaitExitThenApplyUpdates(found!.TargetFullRelease, silent: true, restart: false); }
+    public void ApplyAndRestart()
+    {
+        if (Ready is null) return;
+        manager!.WaitExitThenApplyUpdates(found!.TargetFullRelease, silent: true, restart: true);
+        applying = true; // the exit that follows must not start a second updater
+    }
 }
