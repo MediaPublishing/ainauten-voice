@@ -33,6 +33,11 @@ Diese Fassung wird mit der App ausgeliefert. Sie enthält keine Diktate, Namen o
   - die Cloud-Optimierung, nur wenn du sie ausdrücklich einschaltest;
   - Fehlerberichte, nur nach deiner Zustimmung.
 
+## Meetings in 0.1.28
+
+- Automatisierte Fälle: Ein abgelehnter Abschnitt wird als Lücke markiert, der Rest des Meetings bleibt erhalten. Wird gar nichts erkannt, meldet Voice weiterhin einen Fehler.
+- Praktisch geprüft auf einem Apple-Silicon-Mac mit der Vorversion 0.1.27: kurze Aufnahmen mit Mikrofon sowie mit Mikrofon und App-Ton. Echte Videokonferenzen und lange Live-Aufnahmen sind nicht praktisch abgenommen.
+
 ## Offene Grenzen
 
 - Meetings unterscheiden Tonquellen. Eine Quelle kann mehrere Personen oder Browser-Tabs enthalten. Die Zeitmarken sind Näherungen. Bitte prüfe die markierten Sätze am Transkript. Die Mitschrift bleibt bis zum Verwerfen oder Beenden im Speicher. Kopieren überträgt sie in die Systemzwischenablage. Speichere vertrauliche Protokolle in einem geeigneten lokalen Ordner.
