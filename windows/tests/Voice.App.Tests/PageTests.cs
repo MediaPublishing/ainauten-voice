@@ -48,9 +48,12 @@ public sealed class PageTests : IDisposable
         return app;
     }
 
-    private static void Capture(Window window, string name)
+    private static void Capture(Window window, string name, AppModel? app = null)
     {
         window.Show();
+        window.CaptureRenderedFrame();
+        // Every page must survive a refresh while it is open.
+        app?.Notify();
         window.CaptureRenderedFrame();
         var frame = window.CaptureRenderedFrame()!;
         Assert.True(frame.PixelSize.Width > 0);
@@ -69,7 +72,7 @@ public sealed class PageTests : IDisposable
         {
             var window = new MainWindow(app) { Footnote = german ? "Oberflächenvorschau · Beispieldaten, keine Nutzungswerte" : "Interface preview · example data, not real usage" };
             window.Navigate(page);
-            Capture(window, $"{(german ? "de" : "en")}-{page}".ToLowerInvariant());
+            Capture(window, $"{(german ? "de" : "en")}-{page}".ToLowerInvariant(), app);
         }
         app.Meeting.Clear();
         var empty = new MainWindow(app) { MinWidth = 700, Width = 700 };

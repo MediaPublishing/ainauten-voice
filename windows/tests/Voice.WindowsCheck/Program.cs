@@ -107,18 +107,6 @@ Screenshot("app");
 if (model is not null)
 {
     notepad = Notepad();
-    // DIAG
-    var clockD = Stopwatch.StartNew();
-    model.Changed += () => Console.WriteLine($"DIAG {clockD.ElapsedMilliseconds} changed rec={model.IsRecording} proc={model.ProcessingCount} notice={model.Notice?.Text}");
-    Console.WriteLine($"DIAG ui {await Dispatcher.UIThread.InvokeAsync(() => Environment.CurrentManagedThreadId).GetTask().WaitAsync(TimeSpan.FromSeconds(5)).ContinueWith(x => x.IsCompletedSuccessfully ? x.Result.ToString() : x.Exception?.ToString())}");
-    var hk = typeof(AppModel).GetField("hotkeys", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(model)!;
-    var mt = (ShortcutMatcher)hk.GetType().GetField("matcher", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(hk)!;
-    var dn = (HashSet<int>)typeof(ShortcutMatcher).GetField("down", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(mt)!;
-    void Diag(string at) => Console.WriteLine($"DIAG {clockD.ElapsedMilliseconds} {at} enabled={mt.Enabled} hold={string.Join(";", mt.Shortcuts.Hold)} down={string.Join(",", dn.Select(x => x.ToString("X")))} async={Native.IsDown(0xA2)}{Native.IsDown(0xA4)} focus={Automation.Capture()}");
-    Diag("before");
-    Press(0xA2, false); Diag("ctrl"); Press(0xA4, false); Diag("alt"); Press(0x20, false); Diag("space"); Press(0x20, true); await Task.Delay(1000); Diag("held"); Press(0xA4, true); Press(0xA2, true); await Task.Delay(8000); Diag("end"); Screenshot("diag");
-    model.Recent.Clear();
-    // DIAG END
     async Task<string?> Dictate(string name, Action start, Action stop)
     {
         start();
@@ -153,7 +141,7 @@ if (model is not null)
     for (var i = 0; i < 200 && model.Recent.Count < 3; i++) await Task.Delay(200);
     await Task.Delay(500);
     Screenshot("recovery");
-    Check("focus change keeps the text", model.Recent[0].Outcome.Status == DeliveryStatus.NotAttempted && Clipboard()?.ReplaceLineEndings("\n") == model.Recent[0].Result.Text, model.Recent[0].Outcome.ToString());
+    Check("focus change keeps the text", model.Recent.FirstOrDefault() is { Outcome.Status: DeliveryStatus.NotAttempted } kept && Clipboard()?.ReplaceLineEndings("\n") == kept.Result.Text, $"{model.Recent.FirstOrDefault()?.Outcome}");
     second.Kill();
     notepad.Kill();
     Console.WriteLine($"working set {Process.GetCurrentProcess().WorkingSet64 >> 20} MB");

@@ -39,9 +39,15 @@ internal static class Ui
 
     public static StackPanel Column(double spacing, params IEnumerable<Control?> children) => Fill(new() { Spacing = spacing }, children);
     public static StackPanel Row(double spacing, params IEnumerable<Control?> children) => Fill(new() { Spacing = spacing, Orientation = Orientation.Horizontal }, children);
+    /// <summary>Takes a control out of its old panel first, so pages can keep a control with its state when they rebuild.</summary>
     private static StackPanel Fill(StackPanel panel, IEnumerable<Control?> children)
     {
-        foreach (var child in children) if (child is not null) panel.Children.Add(child);
+        foreach (var child in children)
+        {
+            if (child is null) continue;
+            (child.Parent as Panel)?.Children.Remove(child);
+            panel.Children.Add(child);
+        }
         return panel;
     }
     public static WrapPanel Wrap(params IEnumerable<Control?> children)
