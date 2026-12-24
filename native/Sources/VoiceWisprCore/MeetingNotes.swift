@@ -9,12 +9,23 @@ public struct MeetingSegment: Identifiable, Hashable, Codable, Sendable {
     public let startSeconds: Int
     public let source: MeetingSource
     public let text: String
+    /// Marks audio that could not be recognized. Never an excerpt or a task.
+    public let isGap: Bool
 
     public init(startSeconds: Int, source: MeetingSource, text: String) {
         id = UUID()
         self.startSeconds = max(0, startSeconds)
         self.source = source
         self.text = text
+        isGap = false
+    }
+
+    init(gapAt startSeconds: Int, source: MeetingSource) {
+        id = UUID()
+        self.startSeconds = max(0, startSeconds)
+        self.source = source
+        text = L10n.text("meeting.gap")
+        isGap = true
     }
 }
 
@@ -44,7 +55,7 @@ public struct MeetingNotes: Sendable {
         var candidates: [(quote: MeetingSegment, score: Int)] = []
         var tasks: [MeetingSegment] = [], decisions: [MeetingSegment] = []
         var seen = Set<String>()
-        for segment in self.segments {
+        for segment in self.segments where !segment.isGap {
             let text = segment.text
             text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { sentence, _, _, _ in
                 guard let excerpt = sentence?.trimmingCharacters(in: .whitespacesAndNewlines),

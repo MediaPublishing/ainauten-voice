@@ -37,6 +37,8 @@ public enum MeetingTranscription {
         var ready = false
         var previous: [ProcessingPipeline.SeamWord] = []
         var words: [TranscriptWord] = []
+        var result: [MeetingSegment] = []
+        var failure: Error?
         for block in blocks {
             try Task.checkCancellation()
             if let range = audibleRange(samples, block: block) {
@@ -48,45 +50,61 @@ public enum MeetingTranscription {
                     ready = true
                 }
                 try Task.checkCancellation()
-                let pcm = Array(samples[range])
-                guard pcm.allSatisfy(\.isFinite) else { throw Failure.unreadable }
-                let decoded: TranscriptSegment
                 do {
-                    decoded = try await speech.reconcile(samples: pcm, sessionID: id)
+                    let segment = try await decode(samples, range: range, using: speech, sessionID: id)
+                    let selection = try ProcessingPipeline.selectSeamWords(
+                        segment: segment, bounds: block.commit, requiresTimings: true, previous: previous)
+                    words += omittedPrefix(previous, decoded: segment.words, selected: selection.words)
+                    words += selection.words
+                    previous = selection.window
                 } catch SpeechInputError.tooShort {
-                    throw Failure.noSpeech
+                    previous = []
+                } catch {
+                    try Task.checkCancellation()
+                    if error is CancellationError { throw error }
+                    // The recording exists only in memory. One rejected window must
+                    // not discard an entire meeting, so mark the gap and continue.
+                    failure = failure ?? error
+                    result += paragraphs(words, source: source)
+                    words = []
+                    previous = []
+                    if result.last?.isGap != true {
+                        result.append(MeetingSegment(gapAt: block.commit.lowerBound / rate, source: source))
+                    }
                 }
-                try Task.checkCancellation()
-                let offset = Double(range.lowerBound) / Double(rate)
-                let duration = Double(range.count) / Double(rate)
-                guard decoded.sessionID == id, decoded.words.allSatisfy({
-                    $0.start.isFinite && $0.end.isFinite && $0.start >= 0 &&
-                    $0.start <= $0.end && $0.end <= duration + 0.5
-                }) else { throw Failure.unreadable }
-                // Convert timestamps back to the untrimmed track before assigning
-                // ownership. A context word belongs to just one adjacent block.
-                // A rounded timestamp at EOF must still fall inside the last
-                // half-open sample range, or the final word would disappear.
-                let lastSample = Double(range.upperBound - 1) / Double(rate)
-                let segment = TranscriptSegment(sessionID: id, index: decoded.index, text: decoded.text,
-                    words: decoded.words.map { word in
-                        TranscriptWord(text: word.text, start: min(word.start + offset, lastSample),
-                                       end: min(word.end + offset, lastSample))
-                    })
-                let selection = try ProcessingPipeline.selectSeamWords(
-                    segment: segment, bounds: block.commit, requiresTimings: true, previous: previous)
-                words += omittedPrefix(previous, decoded: segment.words, selected: selection.words)
-                words += selection.words
-                previous = selection.window
             } else {
                 previous = []
             }
             await progress(Double(block.commit.upperBound) / Double(samples.count))
             try Task.checkCancellation()
         }
-        let result = paragraphs(words, source: source)
-        guard !result.isEmpty else { throw Failure.noSpeech }
+        result += paragraphs(words, source: source)
+        guard result.contains(where: { !$0.isGap }) else { throw failure ?? Failure.noSpeech }
         return result
+    }
+
+    private static func decode(_ samples: [Float], range: Range<Int>, using speech: any SpeechSessionReconciling,
+                               sessionID id: UUID) async throws -> TranscriptSegment {
+        let pcm = Array(samples[range])
+        guard pcm.allSatisfy(\.isFinite) else { throw Failure.unreadable }
+        let decoded = try await speech.reconcile(samples: pcm, sessionID: id)
+        try Task.checkCancellation()
+        let offset = Double(range.lowerBound) / Double(rate)
+        let duration = Double(range.count) / Double(rate)
+        guard decoded.sessionID == id, decoded.words.allSatisfy({
+            $0.start.isFinite && $0.end.isFinite && $0.start >= 0 &&
+            $0.start <= $0.end && $0.end <= duration + 0.5
+        }) else { throw Failure.unreadable }
+        // Convert timestamps back to the untrimmed track before assigning
+        // ownership. A context word belongs to just one adjacent block.
+        // A rounded timestamp at EOF must still fall inside the last
+        // half-open sample range, or the final word would disappear.
+        let lastSample = Double(range.upperBound - 1) / Double(rate)
+        return TranscriptSegment(sessionID: id, index: decoded.index, text: decoded.text,
+            words: decoded.words.map { word in
+                TranscriptWord(text: word.text, start: min(word.start + offset, lastSample),
+                               end: min(word.end + offset, lastSample))
+            })
     }
 
     // A decoder can skip the entire start of a window in continuous speech.
