@@ -24,7 +24,7 @@ https://github.com/user-attachments/assets/bf5a39be-fa37-4d6b-8ff7-f2203b581335
 
 ## Windows
 
-Die Beta für Windows 10 (ab Version 2004) und Windows 11 (64 Bit) liegt bei den [GitHub-Releases](https://github.com/MediaPublishing/ainauten-voice/releases/tag/windows-v0.1.0). Sie kann diktieren, Text aufbereiten, Meetings und Dateien transkribieren und aktualisiert sich selbst. Der Installer ist noch nicht signiert, deshalb warnt Windows beim ersten Start. [Installation und Unterschiede zum Mac](windows/README.md).
+Die Beta für Windows 10 (ab Version 2004) und Windows 11 (64 Bit) liegt bei den [GitHub-Releases](https://github.com/MediaPublishing/ainauten-voice/releases/tag/windows-v0.1.1), mit [Anleitung auf voice.ainauten.com](https://voice.ainauten.com/windows). Sie kann diktieren, Text aufbereiten, Meetings und Dateien transkribieren und aktualisiert sich selbst. Der Installer ist noch nicht signiert, deshalb warnt Windows beim ersten Start. [Installation und Unterschiede zum Mac](windows/README.md).
 
 ## Was die App kann
 

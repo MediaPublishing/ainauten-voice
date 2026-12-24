@@ -74,7 +74,7 @@ if dist.exists():
     archived = root.parent / 'native/artifacts' / ('site-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
     dist.rename(archived)
 dist.mkdir()
-for name in ['index.html', 'styles.css', 'app.js', '_headers', 'robots.txt', 'sitemap.xml', 'help.html', 'help.css', 'help.mjs', 'report-schema.mjs', '_routes.json', '404.html', 'favicon.ico']:
+for name in ['index.html', 'styles.css', 'app.js', '_headers', 'robots.txt', 'sitemap.xml', 'help.html', 'windows.html', 'help.css', 'help.mjs', 'report-schema.mjs', '_routes.json', '404.html', 'favicon.ico']:
     shutil.copy2(root / name, dist / name)
 help_page = dist / 'help.html'
 help_text = help_page.read_text()

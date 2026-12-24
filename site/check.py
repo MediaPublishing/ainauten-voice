@@ -82,7 +82,7 @@ width, height, colors, reserved, planes, depth, length, offset = struct.unpack('
 assert (width, height, reserved, planes, depth) == (32, 32, 0, 1, 32)
 assert offset == 22 and length == len(ico) - offset
 assert ico[offset:] == (root / 'assets/favicon-32.png').read_bytes(), 'Favicon must use the existing logo'
-icon_pages = ['index.html', 'help.html', '404.html'] + (['installation.html'] if root != source else [])
+icon_pages = ['index.html', 'help.html', 'windows.html', '404.html'] + (['installation.html'] if root != source else [])
 for name in icon_pages:
     html = (root / name).read_text().split('</head>', 1)[0]
     assert 'rel="icon" href="/favicon.ico?v=1"' in html, f'Favicon missing: {name}'
@@ -146,3 +146,13 @@ assert f'id="build" value="{info["CFBundleVersion"]}"' in help_html
 assert f'id="version" value="{info["CFBundleShortVersionString"]}"' in help_html
 assert 'buymeacoffee.com' not in text.split('<!-- AINAUTEN_HEADER_END -->', 1)[0], 'Support link must not crowd primary navigation'
 print('INSTALLER/HELP PASS: release-appropriate installation guidance, consistent support version, reporting flags and consent')
+
+# The Windows page names one published version, its installer and its checksum.
+windows = (root/'windows.html').read_text()
+releases = set(re.findall(r'windows-v(\d+\.\d+\.\d+)', windows))
+assert len(releases) == 1 and f'Beta {next(iter(releases))}' in windows, 'Windows page mixes versions'
+assert f'/releases/download/windows-v{next(iter(releases))}/AInautenVoice-win-Setup.exe' in windows
+assert len(re.findall(r'id="windows-sha256">[0-9a-f]{64}<', windows)) == 1, 'Windows SHA-256 missing'
+assert 'noch nicht signiert' in windows and 'Trotzdem ausführen' in windows
+assert text.count('href="/windows.html"') >= 2, 'Windows download is not linked'
+print(f'WINDOWS PASS: version {next(iter(releases))}, installer link, checksum and first-start guidance')

@@ -124,3 +124,10 @@ h1,h2,h3{letter-spacing:0}
 .meeting-consent a{color:var(--accent);text-underline-offset:3px}
 @media(max-width:960px){.meetings{column-gap:28px}.meeting-example{padding:20px}}
 @media(max-width:760px){.meetings{grid-template-columns:1fr;gap:22px;padding-block:40px}.meeting-consent{grid-template-columns:1fr;gap:6px;padding:18px}.meeting-example li{gap:10px}}
+.windows-page>*{max-width:760px}
+.windows-page h2{font-size:26px;margin:56px 0 22px}
+.windows-page>ul{padding-left:20px;line-height:1.7}
+.windows-page>ul li+li{margin-top:8px}
+.windows-page .checksum-value,.windows-page .command code{font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
+.windows-page .beta-note a{color:var(--accent);text-underline-offset:3px}
+.windows-link{margin:0 0 4px}
