@@ -66,6 +66,10 @@ assert '#meetings' in page.refs and '#meeting-privacy' in page.refs
 meeting = text.split('id="meetings"', 1)[1].split('</section>', 1)[0]
 for term in ['90 Minuten', 'macOS 14.2', 'Erlaubnis', 'Tabs mit Ton', 'Markdown', 'Beispieldaten']:
     assert term in meeting, f'Missing meeting guidance: {term}'
+assert '#dateien' in page.refs
+files = text.split('id="dateien"', 1)[1].split('</section>', 1)[0]
+for term in ['Audiodatei', '20 Minuten', '90 Minuten', 'MP3', 'MP4', 'TXT']:
+    assert term in files, f'Missing file transcription guidance: {term}'
 assert f'Beta {version}' in text
 for term in ['Beispieldaten', 'Apple-signiert und notarisiert', 'Audio bleibt', 'Mikrofon', 'Bedienungshilfen', 'Apple Silicon', 'SHA256SUMS.txt', 'aria-selected', 'Impressum', 'Datenschutz']:
     assert term in text, term

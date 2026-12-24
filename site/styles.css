@@ -131,3 +131,15 @@ h1,h2,h3{letter-spacing:0}
 .windows-page .checksum-value,.windows-page .command code{font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
 .windows-page .beta-note a{color:var(--accent);text-underline-offset:3px}
 .windows-link{margin:0 0 4px}
+.hero .lead .meeting-link{display:inline;padding:0}
+.files{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:30px 64px;padding-block:64px;border-top:1px solid var(--line);scroll-margin-top:3rem}
+.files .eyebrow,.files-facts a{color:var(--accent)}
+.files h2{font-size:clamp(30px,3.4vw,44px);margin:12px 0 20px;text-wrap:balance}
+.files-copy p:not(.eyebrow){color:var(--text)}
+.files-facts{margin:0}
+.files-facts div{display:grid;grid-template-columns:9rem 1fr;gap:16px;padding-block:15px;font-size:15px;line-height:1.55}
+.files-facts div+div{border-top:1px solid var(--line)}
+.files-facts dt{color:var(--ink);font-weight:700}
+.files-facts dd{margin:0;color:var(--text)}
+.files-facts a{text-underline-offset:3px}
+@media(max-width:760px){.files{grid-template-columns:1fr;gap:18px;padding-block:40px}.files-facts div{grid-template-columns:1fr;gap:2px}}
