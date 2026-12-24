@@ -23,10 +23,10 @@ Audio bleibt auf deinem PC. Cloud-Textoptimierung ist optional und ausgeschaltet
 
 ## Gut zu wissen
 
-Ohne Grafikkarte rechnet der Prozessor und die Textoptimierung braucht einige Sekunden. Der Stil „Original“ kommt ohne sie aus. In Programme, die als Administrator laufen, kann die App nichts einfügen. Der Wispr-Import ist noch nicht mit einer echten Windows-Installation von Wispr Flow geprüft.
+Ohne Grafikkarte rechnet der Prozessor. Auf einem Testrechner mit vier Kernen dauerte die Textoptimierung nach einem Diktat von zehn Sekunden 4 bis 11 Sekunden, nach 39 Sekunden bis zu 27 Sekunden. Der Stil „Original“ kommt ohne sie aus. In Programme, die als Administrator laufen, kann die App nichts einfügen. Der Wispr-Import ist noch nicht mit einer echten Windows-Installation von Wispr Flow geprüft.
 
 ## English
 
 Hold **Ctrl + Alt + Space**, speak, let go: the text appears at your cursor. This first Windows release brings the features of the Mac app to Windows 10 (version 2004 or later) and Windows 11, 64-bit. Recognition and text optimisation run on your PC.
 
-Download **AInautenVoice-win-Setup.exe** below. The installer is not signed yet, so Windows SmartScreen shows a warning. Compare the checksum with `SHA256SUMS.txt` if you like, then choose **More info** and **Run anyway**. Setup downloads the models once (3.4 GB).
+Download **AInautenVoice-win-Setup.exe** below. The installer is not signed yet, so Windows SmartScreen shows a warning. Compare the checksum with `SHA256SUMS.txt` if you like, then choose **More info** and **Run anyway**. Setup downloads the models once (3.4 GB). Without a graphics card, text optimisation took 4 to 11 seconds after a ten-second dictation on a four-core test machine. The **Original** style skips it.
