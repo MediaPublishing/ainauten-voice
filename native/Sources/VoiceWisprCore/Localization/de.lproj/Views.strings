@@ -261,6 +261,8 @@
 "meeting.file" = "Datei";
 "meeting.noApp" = "Kein Text aus dem App-Ton. Diese Spur fehlt im Protokoll.";
 "meeting.noMic" = "Kein Text vom Mikrofon. Diese Spur fehlt im Protokoll.";
+"meeting.gap" = "[Abschnitt nicht erkannt]";
+"meeting.gaps" = "Einzelne Abschnitte wurden nicht erkannt. Sie sind im Transkript markiert.";
 "meeting.noSpeech" = "Keine Sprache erkannt. Prüfe, ob die Tonquelle hörbar ist.";
 "meeting.ended" = "Zeitlimit oder Wechsel des Eingabegeräts. Die Aufnahme wurde beendet.";
 "meeting.micInterrupted" = "Die Mikrofonaufnahme wurde unterbrochen. Das Protokoll kann unvollständig sein.";

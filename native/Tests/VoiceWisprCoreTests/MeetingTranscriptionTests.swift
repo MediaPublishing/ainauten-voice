@@ -3,14 +3,15 @@ import XCTest
 @testable import VoiceWisprCore
 
 private actor MeetingSpeechFixture: SpeechTranscribing, SpeechSessionReconciling, SpeechLanguageConfiguring {
-    let responses: [[TranscriptWord]]
+    /// nil simulates a window that the recognizer rejects.
+    let responses: [[TranscriptWord]?]
     var lengths: [Int] = []
     var progress: [Double] = []
     var languages: [String] = []
     var configuredID: UUID?
     var prepared = false
 
-    init(_ responses: [[TranscriptWord]]) { self.responses = responses }
+    init(_ responses: [[TranscriptWord]?]) { self.responses = responses }
     func configureLanguages(_ languages: [String], sessionID: UUID) {
         self.languages = languages
         configuredID = sessionID
@@ -22,8 +23,9 @@ private actor MeetingSpeechFixture: SpeechTranscribing, SpeechSessionReconciling
     }
     func reconcile(samples: [Float], sessionID: UUID) throws -> TranscriptSegment {
         guard prepared, sessionID == configuredID, lengths.count < responses.count else { throw SpeechDecoderError.failed }
-        let words = responses[lengths.count]
+        let response = responses[lengths.count]
         lengths.append(samples.count)
+        guard let words = response else { throw SpeechLanguageError.mismatch }
         return TranscriptSegment(sessionID: sessionID, index: 0,
                                  text: words.map(\.text).joined(separator: " "), words: words)
     }
@@ -125,6 +127,34 @@ final class MeetingTranscriptionTests: XCTestCase {
                 using: speech, languages: ["de"], progress: { _ in })
             XCTAssertEqual(result.map(\.text).joined(separator: " "), "Start " + word)
         }
+    }
+
+    func testRejectedWindowKeepsTheRestOfTheMeetingAndMarksTheGap() async throws {
+        let speech = MeetingSpeechFixture([
+            [.init(text: "Anfang.", start: 0.1, end: 0.5)],
+            nil,
+            [.init(text: "Schluss.", start: 10, end: 10.5)]
+        ])
+        let result = try await MeetingTranscription.transcribe(
+            samples: [Float](repeating: 0.1, count: 130 * 16_000), source: .microphone,
+            using: speech, languages: ["de"], progress: { _ in })
+        let lengths = await speech.lengths
+        XCTAssertEqual(lengths.count, 3)
+        XCTAssertEqual(result.map(\.isGap), [false, true, false])
+        XCTAssertEqual(result.map(\.text), ["Anfang.", L10n.text("meeting.gap"), "Schluss."])
+        XCTAssertEqual(result[1].startSeconds, 45)
+        let notes = MeetingNotes(segments: result)
+        XCTAssertEqual(notes.segments.count, 3)
+        XCTAssertFalse((notes.highlights + notes.tasks + notes.decisions).contains { $0.text.contains(L10n.text("meeting.gap")) })
+    }
+
+    func testMeetingWithoutAnyRecognizedWindowStillFails() async throws {
+        do {
+            _ = try await MeetingTranscription.transcribe(
+                samples: [Float](repeating: 0.1, count: 50 * 16_000), source: .microphone,
+                using: MeetingSpeechFixture([nil, nil]), languages: ["de"], progress: { _ in })
+            XCTFail("Expected the recognition error")
+        } catch SpeechLanguageError.mismatch {}
     }
 
     func testCancellationStopsBeforeNextChunk() async throws {

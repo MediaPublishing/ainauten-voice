@@ -261,6 +261,8 @@
 "meeting.file" = "File";
 "meeting.noApp" = "No text from app audio. This track is missing from the notes.";
 "meeting.noMic" = "No text from the microphone. This track is missing from the notes.";
+"meeting.gap" = "[Section not recognized]";
+"meeting.gaps" = "Some sections could not be recognized. They are marked in the transcript.";
 "meeting.noSpeech" = "No speech detected. Check that the audio source is audible.";
 "meeting.ended" = "Time limit reached or input device changed. Recording stopped.";
 "meeting.micInterrupted" = "Microphone recording was interrupted. The notes may be incomplete.";

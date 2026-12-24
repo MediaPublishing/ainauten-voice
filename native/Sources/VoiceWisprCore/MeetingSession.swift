@@ -105,6 +105,7 @@ public final class MeetingSession: ObservableObject {
                     segments = try await recognize(tracks, speech: speech, languages: languages)
                 }
                 try Task.checkCancellation()
+                if segments.contains(where: \.isGap) { warnings.append("meeting.gaps") }
                 notes = MeetingNotes(segments: segments)
             } catch {
                 guard !Task.isCancelled else { return }
