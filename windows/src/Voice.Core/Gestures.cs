@@ -66,7 +66,7 @@ public sealed class ShortcutMatcher
     private double chordDeadline;
     public ShortcutSet Shortcuts { get; set; } = new();
     public bool Enabled { get; set { field = value; if (!value) { machine.Reset(); held = null; } } }
-    /// <summary>Esc and the cancel shortcut work only while something can be cancelled.</summary>
+    /// <summary>Esc and the cancel shortcut work only while something can be cancelled. Esc also counts while the shortcut is still held.</summary>
     public bool CancelEnabled { get; set; }
     public bool AwaitingSecondTap => machine.AwaitingSecondTap;
 
@@ -92,7 +92,7 @@ public sealed class ShortcutMatcher
 
         bool Activated(Shortcut x) => pressed && !repeat && (x.Key is { } k ? k == key && modifiers == x.Modifiers : isModifier && modifiers == x.Modifiers && before != modifiers);
 
-        if (CancelEnabled && pressed && !repeat && (key == 0x1B && modifiers == Modifiers.None || Shortcuts.Cancel.Any(Activated)))
+        if (CancelEnabled && pressed && !repeat && (key == 0x1B && (modifiers == Modifiers.None || held is not null) || Shortcuts.Cancel.Any(Activated)))
         {
             Reset();
             captured.Add(key);

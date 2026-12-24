@@ -55,6 +55,19 @@ public class InputTests
     }
 
     [Fact]
+    public void Escape_cancels_while_the_shortcut_is_held()
+    {
+        var m = new ShortcutMatcher { Enabled = true };
+        m.Handle(Ctrl, true, 0); m.Handle(Alt, true, 0); m.Handle(Space, true, 0);
+        m.CancelEnabled = true;
+        Assert.Equal(new(true, Gesture.Cancel), m.Handle(Escape, true, 1));
+        Assert.True(m.Handle(Escape, false, 1).Swallow);
+        Assert.Null(m.Handle(Space, false, 1.1).Gesture);
+        Assert.Null(m.Handle(Alt, false, 1.1).Gesture);
+        Assert.Null(m.Handle(Ctrl, false, 1.1).Gesture);
+    }
+
+    [Fact]
     public void Modifier_only_shortcut_yields_to_other_shortcuts()
     {
         var m = new ShortcutMatcher { Enabled = true, Shortcuts = new() { Hold = [new(null, Modifiers.Control)] } };

@@ -50,6 +50,8 @@ internal sealed class Pill : FloatingWindow
     {
         this.app = app;
         Title = "AInauten Voice";
+        // Always dark, so its icons take the light colours of the dark theme.
+        RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
         Content = shell;
         app.Levels += bars.Show;
         app.Changed += Refresh;
@@ -59,7 +61,6 @@ internal sealed class Pill : FloatingWindow
     private static Button Action(string icon, string name, Action click)
     {
         var button = Ui.IconButton(icon, name, click);
-        ((Avalonia.Controls.Shapes.Path)button.Content!).Stroke = White;
         button.Focusable = false;
         return button;
     }
@@ -72,7 +73,7 @@ internal sealed class Pill : FloatingWindow
             (true, _, _) => ("recording" + app.IsHandsFree, () => (Control)Ui.Row(8, bars, time,
                 app.IsHandsFree ? Action(Icons.Square, L10n.T("Aufnahme beenden", "Stop recording"), () => _ = app.StopAsync()) : null,
                 Action(Icons.X, L10n.T("Aufnahme verwerfen", "Discard recording"), app.Cancel))),
-            (_, { } notice, _) => ("notice" + notice.Text, () => (Control)Ui.Row(10, Ui.Icon(notice.Kind switch { NoticeKind.Success => Icons.Check, NoticeKind.Warning => Icons.TriangleAlert, _ => Icons.Info }, 14).With(x => x.Stroke = notice.Kind == NoticeKind.Warning ? Brushes.Orange : notice.Kind == NoticeKind.Success ? Brushes.LightGreen : White), Label(notice.Text)).With(x => x.Margin = new(4, 5))),
+            (_, { } notice, _) => ("notice" + notice.Text, () => (Control)Ui.Row(10, Ui.Icon(notice.Kind switch { NoticeKind.Success => Icons.Check, NoticeKind.Warning => Icons.TriangleAlert, _ => Icons.Info }, 14, notice.Kind switch { NoticeKind.Success => Palette.Good, NoticeKind.Warning => Palette.Warn, _ => Palette.Text }), Label(notice.Text)).With(x => x.Margin = new(4, 5))),
             (_, _, > 0) => ("processing" + app.ProcessingCount, () => (Control)Ui.Row(8, new ProgressBar { IsIndeterminate = true, Width = 48, MinWidth = 48, Height = 4, Foreground = White, VerticalAlignment = VerticalAlignment.Center },
                 Label(app.ProcessingCount > 1 ? L10n.T($"{app.ProcessingCount} Diktate werden verarbeitet", $"Processing {app.ProcessingCount} dictations") : L10n.T("Wird verarbeitet", "Processing")),
                 Action(Icons.Mic, L10n.T("Erkannten Text sofort verwenden", "Use the recognised text now"), app.UseOriginal), Action(Icons.X, L10n.T("Abbrechen", "Cancel"), app.Cancel))),

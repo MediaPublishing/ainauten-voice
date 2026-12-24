@@ -1,10 +1,10 @@
 name: Windows
 
 on:
-  push:
-    branches: [claude/project-thread-153p2y]
-    tags: ["windows-v*"]
+  pull_request:
     paths: [.github/workflows/windows.yml, "windows/**"]
+  push:
+    tags: ["windows-v*"]
 
 permissions:
   contents: read
@@ -30,6 +30,7 @@ jobs:
         run: dotnet test tests/Voice.App.Tests
 
   windows:
+    needs: tests
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
@@ -43,13 +44,12 @@ jobs:
           python -m pip install --quiet piper-tts==1.9.2
           PYTHONUTF8=1 python tests/Voice.EndToEnd/make-speech.py ../../speech
       - name: Real models on synthetic speech
-        run: dotnet run -c Release --project tests/Voice.EndToEnd -- "$RUNNER_TEMP/data/Models" ../../speech --install
+        run: dotnet run -c Release --project tests/Voice.EndToEnd -- "$RUNNER_TEMP/data/Models" ../../speech
       - name: Real app on the Windows desktop
         run: |
           export AINAUTEN_VOICE_DATA="$RUNNER_TEMP/data"
           dotnet run -c Release --project tests/Voice.WindowsCheck -- ../../speech ../../shots
       - name: Installer
-        if: "!cancelled()"
         run: |
           dotnet tool restore
           dotnet publish src/Voice.App -c Release -f net10.0-windows10.0.19041.0 -o ../../publish
@@ -59,7 +59,6 @@ jobs:
             --packTitle "AInauten Voice" --packAuthors MediaPublishing --icon src/Voice.App/Assets/app.ico --noPortable --outputDir ../../releases
           ls -l ../../releases
       - name: Install, start and remove
-        if: "!cancelled()"
         shell: pwsh
         run: ./tests/installer-check.ps1 -Releases ../../releases -Shots ../../shots
       - name: Screenshots

@@ -3,6 +3,7 @@ using AInauten.Voice.App.UI;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.LogicalTree;
 using Avalonia.Styling;
 
 namespace AInauten.Voice.App.Tests;
@@ -96,6 +97,7 @@ public sealed class PageTests : IDisposable
         var pill = new Pill(app);
         pill.Refresh();
         Capture(pill, "pill-notice");
+        Assert.Contains(pill.GetLogicalDescendants().OfType<Avalonia.Controls.Shapes.Path>(), x => x.Stroke?.ToString() == "#fff0ae55");
         app.History.Dispose();
         return true;
     }, default);

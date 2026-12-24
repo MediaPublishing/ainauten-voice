@@ -12,7 +12,6 @@ await models.InstallAsync(swiss ? [.. ModelGroups.Standard, ModelGroups.SwissGer
     var step = $"{group} {done * 10 / total * 10} %";
     if (step != last) Console.WriteLine(last = step);
 }, default);
-if (args.Contains("--install")) return 0; // DIAG
 
 var vad = models.PathOf("silero_vad_v5.onnx");
 using var fallback = new WhisperEngine(models.FileOf(ModelGroups.Languages), vad, false);
