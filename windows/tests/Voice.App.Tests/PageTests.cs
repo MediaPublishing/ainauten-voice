@@ -105,6 +105,66 @@ public sealed class PageTests : IDisposable
         return true;
     }, default);
 
+    private sealed class Inbox(Func<string, HttpResponseMessage> reply) : HttpMessageHandler
+    {
+        public readonly List<string> Bodies = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            Bodies.Add(await request.Content!.ReadAsStringAsync(cancel));
+            return reply(Bodies[^1]);
+        }
+    }
+
+    [Fact]
+    public Task Feedback_form_sends_only_on_click_and_keeps_the_text_on_failure() => Session.Dispatch(async () =>
+    {
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+        var works = false;
+        var inbox = new Inbox(body => !works ? new(System.Net.HttpStatusCode.ServiceUnavailable) : new(System.Net.HttpStatusCode.Accepted)
+        {
+            Content = new StringContent($$"""{"reportID":"{{System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("reportID").GetString()}}","accepted":true,"state":"received"}"""),
+        });
+        var app = Example(true);
+        app.Feedback = new(app, new(inbox));
+        app.Feedback.Remember("recognition", "processing_failed");
+        var window = new MainWindow(app) { Footnote = "Oberflächenvorschau · Beispieldaten, keine Nutzungswerte" };
+        window.Navigate(Page.Help);
+        window.Show();
+        Button Find(string label) => window.GetLogicalDescendants().OfType<Button>().Single(x => Avalonia.Automation.AutomationProperties.GetName(x) == label);
+        TextBox Box() => window.GetLogicalDescendants().OfType<TextBox>().First(x => x.AcceptsReturn);
+        void Click(string label) => Find(label).RaiseEvent(new(Button.ClickEvent));
+        Click("Feedback schreiben");
+        Assert.False(Find("Senden").IsEnabled);
+        Box().Text = "Ein erfundener Wunsch: Bitte mehr Farben.";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(Find("Senden").IsEnabled);
+        Assert.Empty(inbox.Bodies);
+        Assert.Equal("user_feedback", app.Feedback.Report.Code);
+
+        await app.Feedback.SendAsync();
+        Assert.Contains("nicht bestätigt", app.Feedback.Result);
+        // Another page and back: nothing is lost.
+        window.Navigate(Page.Overview);
+        window.Navigate(Page.Help);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Ein erfundener Wunsch: Bitte mehr Farben.", Box().Text);
+        window.CaptureRenderedFrame();
+        if (Environment.GetEnvironmentVariable("VOICE_SCREENSHOTS") is { Length: > 0 } folder) { Directory.CreateDirectory(folder); window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "feedback.png")); }
+        works = true;
+        await app.Feedback.SendAsync();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Contains("angekommen", app.Feedback.Result);
+        Assert.Equal(inbox.Bodies[0], inbox.Bodies[1]);
+        Assert.Equal("", Box().Text ?? "");
+        Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), x => x.IsVisible && x.Text?.StartsWith("Danke") == true);
+
+        app.Feedback.IsProblem = true;
+        Assert.Equal(("recognition", "processing_failed"), (app.Feedback.Report.Component, app.Feedback.Report.Code));
+        window.Close();
+        app.History.Dispose();
+        return true;
+    }, default);
+
     [Fact]
     public void Typed_text_is_never_cut_inside_an_emoji()
     {

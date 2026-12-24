@@ -7,9 +7,11 @@ function exact(object, keys) {
   if (!object || typeof object !== 'object' || Array.isArray(object) || Object.keys(object).sort().join('|') !== [...keys].sort().join('|')) throw new Error('invalid_report');
 }
 const byteLength = value => new TextEncoder().encode(value).length;
+// Schema 1 is the Mac app and this website. Schema 2 is the Windows app and names its platform.
 export function validateReport(r) {
-  exact(r, ['schema', 'reportID', 'version', 'build', 'osVersion', 'architecture', 'component', 'code', 'frames', 'events', 'userInput']);
-  if (r.schema !== 1 || typeof r.reportID !== 'string' || !uuid.test(r.reportID) || typeof r.version !== 'string' || !/^\d{1,3}(\.\d{1,3}){1,3}$/.test(r.version) || typeof r.build !== 'string' || !/^\d{1,9}$/.test(r.build) || typeof r.osVersion !== 'string' || !/^\d{1,3}(\.\d{1,3}){1,2}$/.test(r.osVersion) || !['arm64', 'x86_64'].includes(r.architecture) || !components.includes(r.component) || !codes.includes(r.code)) throw new Error('invalid_report');
+  const windows = r?.schema === 2;
+  exact(r, ['schema', 'reportID', 'version', 'build', 'osVersion', 'architecture', 'component', 'code', 'frames', 'events', 'userInput', ...(windows ? ['platform'] : [])]);
+  if ((windows ? r.platform !== 'windows' : r.schema !== 1) || typeof r.reportID !== 'string' || !uuid.test(r.reportID) || typeof r.version !== 'string' || !/^\d{1,3}(\.\d{1,3}){1,3}$/.test(r.version) || typeof r.build !== 'string' || !/^\d{1,9}$/.test(r.build) || typeof r.osVersion !== 'string' || !(windows ? /^\d{1,3}\.\d{1,3}\.\d{1,6}$/ : /^\d{1,3}(\.\d{1,3}){1,2}$/).test(r.osVersion) || !['arm64', 'x86_64'].includes(r.architecture) || !components.includes(r.component) || !(codes.includes(r.code) || (windows && r.code === 'user_feedback'))) throw new Error('invalid_report');
   if (!Array.isArray(r.frames) || r.frames.length > 32 || !Array.isArray(r.events) || r.events.length > 12 || r.events.some(e => !events.includes(e))) throw new Error('invalid_report');
   for (const f of r.frames) {
     exact(f, ['binaryUUID', 'offset']);
@@ -35,7 +37,7 @@ export function projectAppleDiagnostic(text) {
 }
 export async function fingerprint(r) {
   // User input and random IDs never affect technical grouping, also not for manual reports.
-  // The trailing null keeps existing fingerprints (and their issue tombstones) stable.
-  const data = JSON.stringify([r.version, r.build, r.architecture, r.component, r.code, r.frames.map(f => [f.binaryUUID, f.offset]), null]);
+  // The trailing null keeps existing Mac fingerprints (and their issue tombstones) stable.
+  const data = JSON.stringify([r.version, r.build, r.architecture, r.component, r.code, r.frames.map(f => [f.binaryUUID, f.offset]), r.platform ?? null]);
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data)))].map(x => x.toString(16).padStart(2, '0')).join('');
 }

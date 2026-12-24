@@ -433,23 +433,85 @@ internal sealed class AudioFilePage(AppModel app, MainWindow window) : PageView(
 internal sealed class HelpPage(AppModel app, MainWindow window) : PageView(app, window)
 {
     private Control? content;
-    public override void Refresh() => Content = content ??= Build();
+    private FeedbackForm? feedback;
+    public override void Refresh() { Content = content ??= Build(); feedback!.Refresh(); }
     private Control Build()
     {
         var hold = App.Settings.Shortcuts.Hold[0].Label;
         static Control Topic(string title, string text) => Ui.Column(4, Ui.Text(title, 14, weight: FontWeight.SemiBold), Ui.Text(text, color: Palette.Muted));
-        var report = Diagnostics();
+        feedback = new(App);
         return Ui.Column(22,
+            feedback,
+            Ui.Line(),
             Topic(L10n.T("Diktieren", "Dictate"), L10n.T($"Klicke in ein Textfeld, halte {hold} gedrückt und sprich. Beim Loslassen wird der Text eingefügt. Zweimal kurz drücken nimmt freihändig auf, ein weiterer Druck beendet. Esc bricht ab.", $"Click into a text field, hold {hold} and speak. The text is inserted when you let go. Press twice quickly to record hands-free, press again to stop. Esc cancels.")),
             Topic(L10n.T("Der Text wurde nicht eingefügt", "The text was not inserted"), L10n.T("Wechselst du während der Verarbeitung das Fenster, fügt die App nichts ein. Ein kleines Fenster zeigt dir den Text zum Kopieren. Programme, die als Administrator laufen, nehmen von anderen Apps keine Eingaben an.", "If you switch windows during processing, the app inserts nothing. A small window shows the text so you can copy it. Programs that run as administrator do not accept input from other apps.")),
             Topic(L10n.T("Das Mikrofon reagiert nicht", "The microphone does not respond"), L10n.T("Prüfe in den Windows-Einstellungen unter Datenschutz und Sicherheit › Mikrofon, ob Desktop-Apps zugreifen dürfen.", "In Windows Settings under Privacy & security › Microphone, check that desktop apps have access.")),
             Ui.Row(8, Ui.Button(L10n.T("Mikrofon-Einstellungen", "Microphone settings"), Shell.OpenMicrophoneSettings, Icons.ExternalLink), Ui.Button(L10n.T("Einrichtung öffnen", "Open setup"), () => Main.Navigate(Page.Setup))),
-            Topic(L10n.T("Die Textoptimierung ist langsam", "Text optimisation is slow"), L10n.T("Ohne passende Grafikkarte rechnet der Prozessor. Wähle den Stil „Original“, dann steht der Text sofort da.", "Without a suitable graphics card the processor does the work. Choose the style “Original” to get the text immediately.")),
-            Ui.Line(),
-            Ui.Column(10, Ui.Heading(L10n.T("Fehler melden", "Report a problem")), Ui.Text(L10n.T("Kopiere die technischen Angaben und beschreibe das Problem auf GitHub. Der Bericht ist dort öffentlich. Er enthält keine Diktate und wird nie automatisch gesendet.", "Copy the technical details and describe the problem on GitHub. Reports are public there. The details contain no dictations and are never sent automatically."), color: Palette.Muted),
-                Ui.Card(Ui.Text(report, 12)),
-                Ui.Row(8, Ui.Button(L10n.T("Angaben kopieren", "Copy details"), () => App.Copy(report), Icons.Copy), Ui.Button(L10n.T("Meldung auf GitHub öffnen", "Open report on GitHub"), () => Shell.Open(WindowsReleases.Repository + "/issues/new"), Icons.ExternalLink))));
+            Topic(L10n.T("Die Textoptimierung ist langsam", "Text optimisation is slow"), L10n.T("Ohne passende Grafikkarte rechnet der Prozessor. Wähle den Stil „Original“, dann steht der Text sofort da.", "Without a suitable graphics card the processor does the work. Choose the style “Original” to get the text immediately.")));
     }
-    private string Diagnostics() => string.Join('\n', $"AInauten Voice for Windows {App.Updates.Version}", System.Runtime.InteropServices.RuntimeInformation.OSDescription,
-        $"{Environment.ProcessorCount} threads, {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1L << 30)} GB RAM", $"Speech: {App.Engine}", $"Text model: {(App.FormatterStatus == "" ? "not loaded" : App.FormatterStatus)}", $"GPU enabled: {App.Settings.UseGpu}", $"Style: {App.Settings.DefaultStyle}");
+}
+
+/// <summary>Writes to the private inbox of the AInauten team. The text is kept in the model, so changing pages loses nothing.</summary>
+internal sealed class FeedbackForm : UserControl
+{
+    private readonly AppModel app;
+    private readonly FeedbackModel model;
+    private readonly TextBlock preview = Ui.Text("", 12), hint = Ui.Text("", 12, Palette.Warn), result = Ui.Text("");
+    private readonly Button send, save;
+    private readonly TextBox description, contact;
+    private readonly ComboBox kind;
+    private readonly Control fields;
+    private readonly Button open;
+    private int generation;
+
+    public FeedbackForm(AppModel app)
+    {
+        this.app = app;
+        model = app.Feedback;
+        generation = model.Generation;
+        preview.FontFamily = new("Cascadia Mono, Consolas, monospace");
+        kind = Ui.Choice([(false, L10n.T("Feedback oder Idee", "Feedback or idea")), (true, L10n.T("Fehler", "Problem"))], model.IsProblem, x => { if (x == model.IsProblem) return; model.IsProblem = x; model.Edited(); });
+        description = Ui.Input(model.Description, L10n.T("Was möchtest du uns sagen?", "What would you like to tell us?"), x => { if (x == model.Description) return; model.Description = x; model.Edited(); });
+        description.AcceptsReturn = true; description.TextWrapping = TextWrapping.Wrap; description.MinHeight = 110; description.MaxHeight = 260; description.VerticalContentAlignment = VerticalAlignment.Top;
+        contact = Ui.Input(model.Contact, L10n.T("E-Mail für Rückfragen (freiwillig)", "Email for questions (optional)"), x => { if (x == model.Contact) return; model.Contact = x; model.Edited(); });
+        send = Ui.Button(L10n.T("Senden", "Send"), () => _ = model.SendAsync(), primary: true);
+        save = Ui.Button(L10n.T("Lokal speichern", "Save locally"), Save);
+        open = Ui.Button(L10n.T("Feedback schreiben", "Write feedback"), () => { model.Open = true; app.Notify(); description.Focus(); }, primary: true);
+        fields = Ui.Column(12, kind, description, contact,
+            Ui.Muted(L10n.T("Schreibe bitte keine Diktate, Passwörter oder vertraulichen Inhalte hinein.", "Please do not include dictations, passwords or confidential content.")),
+            new Expander { Header = Ui.Text(L10n.T("Alle Daten ansehen, die gesendet werden", "View all data that will be sent")), Content = preview, HorizontalAlignment = HorizontalAlignment.Stretch },
+            Ui.Muted(L10n.T("Empfänger ist das AInauten-Team über Cloudflare. Dein Text und deine E-Mail werden dort nach 30 Tagen gelöscht, Sicherungskopien können weitere 30 Tage bestehen. Technische Angaben ohne deinen Text landen zusätzlich in einer privaten Fehlerliste auf GitHub.",
+                "The AInauten team receives this through Cloudflare. Your text and email are deleted there after 30 days, backups can remain for another 30 days. Technical details without your text are also kept in a private issue list on GitHub.")),
+            hint,
+            Ui.Row(8, send, save, Ui.Button(L10n.T("Abbrechen", "Cancel"), model.Cancel)));
+        Content = Ui.Column(12, Ui.Heading(L10n.T("Feedback senden", "Send feedback")),
+            Ui.Text(L10n.T("Schreib uns direkt aus der App, was fehlt, stört oder gut funktioniert. Es wird erst etwas gesendet, wenn du auf Senden klickst.", "Tell us straight from the app what is missing, annoying or working well. Nothing is sent until you click Send."), color: Palette.Muted),
+            open, fields, result);
+        Refresh();
+    }
+
+    public void Refresh()
+    {
+        if (generation != model.Generation)
+        {
+            generation = model.Generation;
+            description.Text = model.Description; contact.Text = model.Contact; kind.SelectedIndex = model.IsProblem ? 1 : 0;
+        }
+        open.IsVisible = !model.Open;
+        fields.IsVisible = model.Open;
+        preview.Text = model.Report.ToJson();
+        hint.Text = model.Problem;
+        hint.IsVisible = model.Problem.Length > 0;
+        kind.IsEnabled = description.IsEnabled = contact.IsEnabled = !model.Sending;
+        send.IsEnabled = save.IsEnabled = model.Complete && !model.Sending;
+        result.Text = model.Result;
+        result.IsVisible = model.Result.Length > 0;
+    }
+    private async void Save()
+    {
+        var report = model.Report;
+        if (await Ui.SaveFile(this, $"AInauten-Voice-Feedback-{report.ReportID[..8]}.json") is not { } path) return;
+        try { await System.IO.File.WriteAllTextAsync(path, report.ToJson()); app.Show(NoticeKind.Success, L10n.T("Gespeichert. Es wurde nichts gesendet.", "Saved. Nothing was sent.")); }
+        catch (Exception error) { app.Show(NoticeKind.Warning, L10n.Describe(error)); }
+    }
 }

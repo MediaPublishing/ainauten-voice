@@ -50,6 +50,28 @@ test('current packaged release and published retained releases can submit report
     assert.equal(f.db.prepare('SELECT count(*) AS n FROM reports').get().n,1);
   }
 });
+const windowsReport=()=>({...report(),schema:2,platform:'windows',version:'0.1.2',build:'102',osVersion:'10.0.26100',architecture:'x86_64',component:'app',code:'user_feedback'});
+test('the current Windows release can submit feedback, separate from Mac reports',async()=>{
+  const version=readFileSync(new URL('../windows/Directory.Build.props',import.meta.url),'utf8').match(/<Version>([^<]+)</)[1];
+  const [major,minor,patch]=version.split('.').map(Number);
+  const f=fixture(), r={...windowsReport(),version,build:String(major*10000+minor*100+patch),userInput:{description:'PRIVATE wish',contact:'name@example.com'}};
+  assert.equal((await f.send(r)).status,202,`Windows release rejected: ${version}`);
+  await f.inbox.alarm();
+  const issue=JSON.parse(f.calls.find(c=>c.options.method==='POST').options.body);
+  assert.match(issue.title,/^\[windows\] \[app\] user_feedback/);assert(!JSON.stringify(issue).includes('PRIVATE'));assert(!JSON.stringify(issue).includes('name@example.com'));
+  f.env.REPORTING_OPERATOR_TOKEN='synthetic-operator-token-0123456789';
+  const list=await (await worker.fetch(new Request('https://voice.ainauten.com/api/operator/reports',{headers:{Authorization:'Bearer synthetic-operator-token-0123456789'}}),f.env)).json();
+  assert.equal(list.reports[0].platform,'windows');
+  const mac={...report(),version:r.version}, win={...r,component:mac.component,code:mac.code,build:mac.build,architecture:mac.architecture};
+  assert.notEqual(await fingerprint(mac),await fingerprint(win));
+});
+test('platforms cannot borrow each other\'s format or releases',async()=>{
+  for(const change of [{schema:1},{platform:'linux'},{platform:undefined},{osVersion:'10.0'},{osVersion:'PRIVATE'}]) assert.throws(()=>validateReport({...windowsReport(),...change}));
+  assert.throws(()=>validateReport({...report(),platform:'windows'}));
+  assert.throws(()=>validateReport({...report(),code:'user_feedback'}));
+  assert.throws(()=>validateReport({...report(),osVersion:'10.0.26100'}));
+  for(const r of [{...windowsReport(),version:'0.1.28',build:'35'},{...report(),version:'0.1.2',build:'102'}]) assert.equal((await fixture().send(r)).status,400);
+});
 test('future and mismatched release pairs are rejected without storage or provider calls',async()=>{
   for(const [version,build] of [['99.0.0','999'],['0.1.9','999'],['0.1.8','13']]){
     const f=fixture();const response=await f.send({...report(),version,build});

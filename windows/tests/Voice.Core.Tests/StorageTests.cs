@@ -21,6 +21,49 @@ public sealed class StorageTests : IDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel) => Task.FromResult(work(request));
     }
 
+    private static FeedbackReport Feedback(string text = "Bitte mehr Tastenkürzel 👋", string contact = "") => FeedbackReport.Create(new(0, 1, 2), new(10, 0, 26100, 0), "app", "user_feedback", text, contact);
+
+    [Fact]
+    public void Feedback_contains_only_the_agreed_fields()
+    {
+        var json = System.Text.Json.JsonDocument.Parse(Feedback().ToJson()).RootElement;
+        Assert.Equal("architecture build code component events frames osVersion platform reportID schema userInput version", string.Join(' ', json.EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal)));
+        Assert.Equal("contact description", string.Join(' ', json.GetProperty("userInput").EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal)));
+        Assert.Equal(("102", "10.0.26100", "windows"), (json.GetProperty("build").GetString(), json.GetProperty("osVersion").GetString(), json.GetProperty("platform").GetString()));
+        Assert.True(FeedbackReport.FitsDescription(new('ü', 1000)));
+        Assert.False(FeedbackReport.FitsDescription(new('ü', 1001)));
+        Assert.True(FeedbackReport.ValidContact(" name@example.com "));
+        Assert.True(FeedbackReport.ValidContact(""));
+        Assert.False(FeedbackReport.ValidContact("name@example"));
+        Assert.False(FeedbackReport.ValidContact("a@example.com\nb"));
+        // For the contract check against the real inbox code.
+        if (Environment.GetEnvironmentVariable("VOICE_REPORT") is { Length: > 0 } path) File.WriteAllText(path, Feedback(contact: "name@example.com").ToJson());
+    }
+
+    [Fact]
+    public async Task Feedback_counts_as_sent_only_with_a_matching_receipt()
+    {
+        var report = Feedback();
+        var calls = 0;
+        HttpResponseMessage Reply(HttpStatusCode code, string body = "{}") => new(code) { Content = new StringContent(body) };
+        FeedbackClient Client(Func<HttpResponseMessage> reply) => new(new Handler(request =>
+        {
+            calls++;
+            Assert.Equal("https://voice.ainauten.com/api/reports", request.RequestUri!.ToString());
+            Assert.Equal("application/json", request.Content!.Headers.ContentType!.MediaType);
+            Assert.Equal(report.ToJson(), request.Content.ReadAsStringAsync().Result);
+            return reply();
+        }));
+        await Client(() => Reply(HttpStatusCode.Accepted, $$"""{"reportID":"{{report.ReportID}}","accepted":true,"state":"received"}""")).SendAsync(report, default);
+        Func<HttpResponseMessage>[] failures =
+        [
+            () => Reply(HttpStatusCode.Accepted, $$"""{"reportID":"{{Guid.NewGuid()}}","accepted":true,"state":"received"}"""), () => Reply(HttpStatusCode.OK, "<html>"), () => Reply(HttpStatusCode.OK),
+            () => Reply(HttpStatusCode.TooManyRequests), () => Reply(HttpStatusCode.BadRequest), () => Reply(HttpStatusCode.Found), () => throw new HttpRequestException(), () => throw new TaskCanceledException(),
+        ];
+        foreach (var failure in failures) await Assert.ThrowsAsync<VoiceException>(() => Client(failure).SendAsync(report, default));
+        Assert.Equal(1 + failures.Length, calls);
+    }
+
     [Fact]
     public void Profile_round_trips_and_a_broken_file_is_kept()
     {

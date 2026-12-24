@@ -89,7 +89,7 @@ internal sealed class MainWindow : Window
     {
         Page.Overview => L10n.T("Übersicht", "Overview"), Page.Meetings => "Meetings", Page.AudioFile => L10n.T("Audiodatei", "Audio file"),
         Page.History => L10n.T("Verlauf", "History"), Page.Statistics => L10n.T("Statistik", "Statistics"), Page.Dictionary => L10n.T("Wörterbuch", "Dictionary"),
-        Page.Style => L10n.T("Text & Stil", "Text & style"), Page.Help => L10n.T("Hilfe", "Help"), Page.Dictation => L10n.T("Diktieren", "Dictation"),
+        Page.Style => L10n.T("Text & Stil", "Text & style"), Page.Help => L10n.T("Hilfe & Feedback", "Help & feedback"), Page.Dictation => L10n.T("Diktieren", "Dictation"),
         Page.Setup => L10n.T("Einrichtung", "Setup"), Page.Wispr => "Wispr Flow", Page.Privacy => L10n.T("Datenschutz", "Privacy"), Page.Updates => "Updates", _ => "Beta",
     };
     private static string IconFor(Page page) => page switch
