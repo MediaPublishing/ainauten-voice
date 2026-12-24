@@ -96,7 +96,8 @@ internal sealed class AppModel
         hotkeys = new(x => Dispatcher.UIThread.Post(() => OnGesture(x)));
         ShortcutsWork = hotkeys.Active;
         ApplyShortcuts();
-        _ = LoadEnginesAsync();
+        // Posted, because awaits return to this thread only once the interface loop runs.
+        Dispatcher.UIThread.Post(() => _ = LoadEnginesAsync());
         DispatcherTimer.Run(() => { _ = CheckForUpdatesAsync(false); return true; }, TimeSpan.FromHours(12));
         DispatcherTimer.RunOnce(() => _ = CheckForUpdatesAsync(false), TimeSpan.FromSeconds(20));
     }

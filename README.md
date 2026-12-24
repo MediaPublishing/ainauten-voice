@@ -4,7 +4,7 @@
 
 Kürzel halten, sprechen, loslassen. AInauten Voice schreibt deinen Text in das aktive Feld und optimiert Satzzeichen und Schreibweise. Spracherkennung und Textoptimierung laufen auf deinem Mac.
 
-**[Beta herunterladen](https://voice.ainauten.com/)** · [Installation](#installation) · [Mit einem Agent installieren](#mit-einem-agent-installieren)
+**[Beta herunterladen](https://voice.ainauten.com/)** · [Installation](#installation) · [Mit einem Agent installieren](#mit-einem-agent-installieren) · [Windows-Beta](#windows)
 
 ## In 36 Sekunden erklärt
 
@@ -21,6 +21,10 @@ https://github.com/user-attachments/assets/bf5a39be-fa37-4d6b-8ff7-f2203b581335
 **Apple-signiert und notarisiert:** Ziehe die App nach Programme und öffne sie dort. macOS kann den ersten Start einer heruntergeladenen App bestätigen lassen. [Installationsanleitung](https://voice.ainauten.com/installation.html), auch offline im DMG unter **00 - ZUERST LESEN.html**.
 
 **Du brauchst:** einen Mac mit Apple Silicon und macOS 14 oder neuer (Build-Ziel; getestet bisher auf neueren macOS-Versionen) sowie rund 8 GB freien Speicher. Die Modelle (etwa 3 GB) werden einmalig von Hugging Face geladen, danach diktierst du lokal und offline.
+
+## Windows
+
+Die Beta für Windows 10 (ab Version 2004) und Windows 11 (64 Bit) liegt bei den [GitHub-Releases](https://github.com/MediaPublishing/ainauten-voice/releases/tag/windows-v0.1.0). Sie kann diktieren, Text aufbereiten, Meetings und Dateien transkribieren und aktualisiert sich selbst. Der Installer ist noch nicht signiert, deshalb warnt Windows beim ersten Start. [Installation und Unterschiede zum Mac](windows/README.md).
 
 ## Was die App kann
 

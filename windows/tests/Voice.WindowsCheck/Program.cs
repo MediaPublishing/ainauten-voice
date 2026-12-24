@@ -46,6 +46,14 @@ static Process Notepad()
     return process;
 }
 
+new Thread(() =>
+{
+    Thread.Sleep(TimeSpan.FromMinutes(8));
+    Screenshot("timeout");
+    Console.WriteLine("[FAILED] The check did not finish within 8 minutes.");
+    Environment.Exit(1);
+}) { IsBackground = true }.Start();
+
 Try("DPAPI", () => { var x = new ProtectedSecrets(); x.Write("check", "geheim"); var value = x.Read("check"); x.Write("check", null); return (value == "geheim" && x.Read("check") is null, ""); });
 Try("autostart", () => { Shell.StartsWithWindows = true; var on = Shell.StartsWithWindows; Shell.StartsWithWindows = false; return (on && !Shell.StartsWithWindows, ""); });
 Try("recycle bin", () => { var file = Path.Combine(Path.GetTempPath(), "voice-check.txt"); File.WriteAllText(file, "x"); Shell.Recycle(file); return (!File.Exists(file), ""); });
@@ -99,6 +107,18 @@ Screenshot("app");
 if (model is not null)
 {
     notepad = Notepad();
+    // DIAG
+    var clockD = Stopwatch.StartNew();
+    model.Changed += () => Console.WriteLine($"DIAG {clockD.ElapsedMilliseconds} changed rec={model.IsRecording} proc={model.ProcessingCount} notice={model.Notice?.Text}");
+    Console.WriteLine($"DIAG ui {await Dispatcher.UIThread.InvokeAsync(() => Environment.CurrentManagedThreadId).GetTask().WaitAsync(TimeSpan.FromSeconds(5)).ContinueWith(x => x.IsCompletedSuccessfully ? x.Result.ToString() : x.Exception?.ToString())}");
+    var hk = typeof(AppModel).GetField("hotkeys", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(model)!;
+    var mt = (ShortcutMatcher)hk.GetType().GetField("matcher", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(hk)!;
+    var dn = (HashSet<int>)typeof(ShortcutMatcher).GetField("down", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(mt)!;
+    void Diag(string at) => Console.WriteLine($"DIAG {clockD.ElapsedMilliseconds} {at} enabled={mt.Enabled} hold={string.Join(";", mt.Shortcuts.Hold)} down={string.Join(",", dn.Select(x => x.ToString("X")))} async={Native.IsDown(0xA2)}{Native.IsDown(0xA4)} focus={Automation.Capture()}");
+    Diag("before");
+    Press(0xA2, false); Diag("ctrl"); Press(0xA4, false); Diag("alt"); Press(0x20, false); Diag("space"); Press(0x20, true); await Task.Delay(1000); Diag("held"); Press(0xA4, true); Press(0xA2, true); await Task.Delay(8000); Diag("end"); Screenshot("diag");
+    model.Recent.Clear();
+    // DIAG END
     async Task<string?> Dictate(string name, Action start, Action stop)
     {
         start();

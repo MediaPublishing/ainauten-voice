@@ -301,7 +301,7 @@ internal sealed class UpdatesPage(AppModel app, MainWindow window) : PageView(ap
         App.UpdateStatus == "" ? null : Ui.Text(App.UpdateStatus),
         Ui.Row(8, App.Updates.Ready is null ? Ui.Button(L10n.T("Jetzt suchen", "Check now"), () => _ = App.CheckForUpdatesAsync(true), Icons.RefreshCw)
             : Ui.Button(L10n.T("Installieren und neu starten", "Install and restart"), () => { App.Updates.ApplyAndRestart(); VoiceApp.Quit(); }, Icons.RefreshCw, true),
-            Ui.Button(L10n.T("Versionshinweise", "Release notes"), () => Shell.Open(WindowsReleases.Repository + "/releases"), Icons.ExternalLink)));
+            Ui.Button(L10n.T("Versionshinweise", "Release notes"), () => Shell.Open(WindowsReleases.Repository + "/releases"), Icons.ExternalLink), Ui.Button(L10n.T("Lizenzen", "Licences"), () => Shell.Open(Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.txt")), Icons.FileText)));
 }
 
 internal sealed class BetaPage(AppModel app, MainWindow window) : PageView(app, window)

@@ -28,6 +28,7 @@
     <PackageReference Include="LLamaSharp.Backend.Cpu" Version="1.1.2" />
     <PackageReference Include="LLamaSharp.Backend.Vulkan.Windows" Version="1.1.2" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
+    <Content Include="../../THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <AvaloniaResource Include="Assets/**" />
     <InternalsVisibleTo Include="Voice.App.Tests" />
     <InternalsVisibleTo Include="Voice.WindowsCheck" />

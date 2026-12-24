@@ -40,6 +40,11 @@ internal sealed class MainWindow : Window
         this.app = app;
         Title = "AInauten Voice";
         Width = 1120; Height = 800; MinWidth = 700; MinHeight = 560;
+        if (Screens.Primary is { } screen)
+        {
+            Width = Math.Clamp(screen.WorkingArea.Width / screen.Scaling - 40, MinWidth, Width);
+            Height = Math.Clamp(screen.WorkingArea.Height / screen.Scaling - 60, MinHeight, Height);
+        }
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = new(AssetLoader.Open(new("avares://AInautenVoice/Assets/icon.png")));
         this.Brush(BackgroundProperty, Palette.Background);
